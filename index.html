@@ -63,7 +63,7 @@
   .cl-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem;letter-spacing:0.12em;background:#E4EEEC;color:var(--teal-deep);padding:3px 10px;border-radius:6px;}
   .cl-progress{padding:4px 0 14px;}
   .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;}
-  table.cl-table{width:100%;border-collapse:collapse;font-size:0.85rem;min-width:640px;}
+  table.cl-table{width:100%;border-collapse:collapse;font-size:0.85rem;min-width:760px;}
   table.cl-table th{text-align:left;font-weight:500;color:var(--muted);font-size:0.76rem;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;}
   table.cl-table td{padding:9px 10px;border-bottom:1px solid #EEE9DC;vertical-align:top;}
   table.cl-table tr:last-child td{border-bottom:none;}
@@ -1711,14 +1711,15 @@ async function renderClass(){
     return;
   }
   classBody.innerHTML = '<div class="acct-note">Loading…</div>';
-  let mine = [], teaching = [], certs = [];
+  let mine = [], teaching = [], certs = [], finals = null;
   try{
     const res = await Promise.all([
       rpc('my_classes'),
       dbFetch('classes?select=id,name,code,created_at&order=created_at.desc', {method:'GET'}).then(r => r.json()),
-      dbFetch('certificates?select=*&learner_id=eq.' + encodeURIComponent(auth.id) + '&order=issued_at.desc', {method:'GET'}).then(r => r.json())
+      dbFetch('certificates?select=*&learner_id=eq.' + encodeURIComponent(auth.id) + '&order=issued_at.desc', {method:'GET'}).then(r => r.json()),
+      dbFetch('final_results?select=class_id,score,total,passed,taken_at&user_id=eq.' + encodeURIComponent(auth.id) + '&order=taken_at.desc', {method:'GET'}).then(r => r.json()).catch(() => null)
     ]);
-    mine = res[0] || []; teaching = res[1] || []; certs = res[2] || [];
+    mine = res[0] || []; teaching = res[1] || []; certs = res[2] || []; finals = Array.isArray(res[3]) ? res[3] : null;
   }catch(e){
     console.error('classes load failed', e);
     classBody.innerHTML = classesNotReady(e)
@@ -1734,9 +1735,19 @@ async function renderClass(){
         <div class="d">${escapeHtml(c.learner_name)} · ${escapeHtml(fmtDate(c.issued_at))}</div></div>
         <button class="btn solid" data-cert="${escapeHtml(c.id)}">Download PDF</button></div>`).join('')}</div></div>` : '';
   const mineHtml = mine.length ? `<div class="cl-list" style="margin-top:14px"><div class="d" style="margin-bottom:4px">Classes you have joined</div>
-      ${mine.map(c => `<div class="row"><div><div class="t">${escapeHtml(c.class_name)}</div>
-        <div class="d">Joined as ${escapeHtml(c.display_name)} · ${escapeHtml(fmtDate(c.joined_at))}</div></div>
-        <button class="btn" data-leave="${escapeHtml(c.class_id)}">Leave</button></div>`).join('')}</div>` : '';
+      ${mine.map(c => {
+        const st = finalStatus(finals, c.class_id);
+        const need = finalNeeded(FINAL_EXAM.length);
+        let line = '', btn = '';
+        if(st.state === 'none'){ line = 'Final exam: not taken yet (' + need + ' of ' + FINAL_EXAM.length + ' to pass)'; btn = 'Take final exam'; }
+        else if(st.state === 'retry'){ line = 'Final exam: last attempt ' + st.score + '/' + st.total + '. You can try again now.'; btn = 'Retake final exam'; }
+        else if(st.state === 'wait'){ line = 'Final exam: last attempt ' + st.score + '/' + st.total + '. You can try again in about ' + st.mins + ' min.'; }
+        else if(st.state === 'passed'){ line = 'Final exam passed: ' + st.score + '/' + st.total + '. Your teacher can issue your certificate.'; }
+        return `<div class="row"><div><div class="t">${escapeHtml(c.class_name)}</div>
+        <div class="d">Joined as ${escapeHtml(c.display_name)} · ${escapeHtml(fmtDate(c.joined_at))}</div>
+        ${line ? '<div class="d" style="margin-top:2px">' + escapeHtml(line) + '</div>' : ''}</div>
+        <div class="rv-row" style="margin:0">${btn ? '<button class="btn solid" data-final="' + escapeHtml(c.class_id) + '" data-fname="' + escapeHtml(c.class_name) + '">' + btn + '</button>' : ''}
+        <button class="btn" data-leave="${escapeHtml(c.class_id)}">Leave</button></div></div>`; }).join('')}</div>` : '';
   const teachHtml = teaching.length ? `<div class="cl-list" style="margin-top:14px">
       ${teaching.map(c => `<div class="cls" data-cls="${escapeHtml(c.id)}"><div class="row">
         <div><div class="t">${escapeHtml(c.name)}</div><div class="d">Class code: <span class="cl-code">${escapeHtml(fmtCode(c.code))}</span></div></div>
@@ -1745,7 +1756,7 @@ async function renderClass(){
         <div class="cl-progress" id="prog-${escapeHtml(c.id)}" style="display:none"></div></div>`).join('')}</div>` : '';
   classBody.innerHTML = `${certHtml}
     <div class="panel-card"><h3>Join a class</h3>
-      <p class="sub">Enter the code from your teacher. Your teacher will see a progress summary: your level, number of practice sessions, speaking turns and your most common error types. They cannot read your messages.</p>
+      <p class="sub">Enter the code from your teacher. Your teacher will see a progress summary: your level, number of practice sessions, speaking turns, your most common error types and your final exam result. They cannot read your messages.</p>
       <div class="cl-form"><input id="cl-code" placeholder="Class code, e.g. K7M-2QD" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <input id="cl-name" placeholder="Your full name (printed on certificates)" autocomplete="name" value="${escapeHtml(savedName)}">
         <button class="btn solid" id="cl-join">Join class</button></div>
@@ -1766,6 +1777,7 @@ function wireClass(certs, teaching){
     try{ await downloadCertificate(cert); }catch(e){ console.error(e); alert('Sorry, the certificate could not be prepared. Please try again.'); }
     b.disabled = false; b.textContent = old;
   }));
+  classBody.querySelectorAll('[data-final]').forEach(b => b.addEventListener('click', ()=> startFinal(b.dataset.final, b.dataset.fname)));
   classBody.querySelectorAll('[data-leave]').forEach(b => b.addEventListener('click', async ()=>{
     if(!confirm('Leave this class? Your teacher will no longer see your progress.')) return;
     try{ await dbFetch('class_members?class_id=eq.' + encodeURIComponent(b.dataset.leave) + '&user_id=eq.' + encodeURIComponent(auth.id), {method:'DELETE'}); }
@@ -1840,21 +1852,152 @@ async function toggleProgress(id, teaching){
     const errs = (r.top_errors || []).map(e => escapeHtml(e.type) + ' (' + e.count + ')').join(', ') || '—';
     return `<tr><td><b>${escapeHtml(r.display_name)}</b></td><td>${escapeHtml(r.level || 'Not tested')}</td><td>${r.sessions}</td><td>${r.spoken_turns}</td>
       <td>${r.last_active ? escapeHtml(fmtDate(r.last_active)) : '—'}</td><td>${errs}</td>
-      <td><button class="btn" data-issue="${i}">Certificate</button></td></tr>`;
+      <td>${finalCell(r)}</td>
+      <td>${r.final_passed ? '<button class="btn" data-issue="' + i + '">Certificate</button>' : '<span class="d">Locked until the exam is passed</span>'}</td></tr>`;
   }).join('');
-  box.innerHTML = `<div class="tbl-wrap"><table class="cl-table"><thead><tr><th>Learner</th><th>Level</th><th>Sessions</th><th>Speaking turns</th><th>Last active</th><th>Most common errors</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+  box.innerHTML = `<div class="tbl-wrap"><table class="cl-table"><thead><tr><th>Learner</th><th>Level</th><th>Sessions</th><th>Speaking turns</th><th>Last active</th><th>Most common errors</th><th>Final exam</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="rv-row"><button class="btn" id="csv-${escapeHtml(id)}">Download CSV</button></div>`;
   box.querySelectorAll('[data-issue]').forEach(b => b.addEventListener('click', ()=> openCertModal(cls, rows[+b.dataset.issue])));
   document.getElementById('csv-' + id).addEventListener('click', ()=> downloadCsv(cls, rows));
 }
 
+// ---------- final exam (marked on the server) ----------
+const FINAL_PASS = 70;
+const FINAL_EXAM = [
+  {id:1, skill:'Present simple', stem:'My brother ___ in a bank.', opts:['work','works','working','is work'], why:'With he / she / it in the present simple, the verb takes -s: works.'},
+  {id:2, skill:'Articles', stem:'I saw ___ elephant at the zoo.', opts:['a','some','an','two'], why:'Use "an" before a vowel sound: an elephant.'},
+  {id:3, skill:'Past simple', stem:'We ___ the report last Friday.', opts:['have sent','send','sending','sent'], why:'"Last Friday" is a finished time in the past, so use the past simple: sent.'},
+  {id:4, skill:'Prepositions of time', stem:'The meeting is ___ Tuesday.', opts:['on','at','in','by'], why:'Use "on" with days of the week.'},
+  {id:5, skill:'Comparatives', stem:'This route is ___ than the old one.', opts:['most quick','quickest','quicker','more quick'], why:'Short adjectives add -er in the comparative: quicker than.'},
+  {id:6, skill:'Modal verbs', stem:'You ___ wear a seatbelt; it is the law.', opts:['can','must','might','would'], why:'"Must" expresses a strong obligation or rule.'},
+  {id:7, skill:'Present perfect', stem:'They ___ each other since university.', opts:['know','knew','are knowing','have known'], why:'"Since" with a state that continues to now needs the present perfect: have known.'},
+  {id:8, skill:'Passive voice', stem:'The invoices ___ by the finance team yesterday.', opts:['were processed','processed','are processing','have process'], why:'The invoices receive the action, so use the passive: were processed.'},
+  {id:9, skill:'Reported speech', stem:'He told me that he ___ the project the following week.', opts:['will finish','finishes','would finish','is finishing'], why:'In reported speech after a past verb, "will" changes to "would".'},
+  {id:10, skill:'Second conditional', stem:'If I had more time, I ___ a language course.', opts:['will take','would take','took','would took'], why:'Unreal present situation: If + past simple, would + base verb.'},
+  {id:11, skill:'Word forms', type:'vocabulary', stem:'The speaker gave a very ___ presentation, and everyone was impressed.', opts:['impress','impressed','impressing','impressive'], why:'Before a noun we need an adjective: impressive.'},
+  {id:12, skill:'Verb patterns', stem:'She suggested ___ the meeting to Thursday.', opts:['moving','to move','move','moved'], why:'After "suggest", use the -ing form: suggested moving.'},
+  {id:13, skill:'Quantifiers', stem:'There isn’t ___ time left to finish.', opts:['many','a few','much','few'], why:'"Time" is uncountable, so use "much" in a negative sentence.'},
+  {id:14, skill:'Mixed conditionals', stem:'If she had accepted the offer, she ___ in Singapore now.', opts:['will be living','would be living','would have lived','had lived'], why:'Past condition with a present result: If + past perfect, would + base verb.'},
+  {id:15, skill:'Wishes and regrets', stem:'I wish I ___ more time to prepare for yesterday’s exam.', opts:['have','would have','having had','had had'], why:'To regret the past, use wish + past perfect: had had.'},
+  {id:16, skill:'Relative clauses', stem:'The report, ___ findings surprised everyone, was published online.', opts:['whose','who','which its','that'], why:'"Whose" shows possession: the report’s findings.'},
+  {id:17, skill:'Linking words', stem:'___ the heavy rain, the event went ahead as planned.', opts:['Although','Despite of','Despite','However'], why:'"Despite" is followed directly by a noun phrase. "Although" needs a full clause.'},
+  {id:18, skill:'Inversion', stem:'Rarely ___ such a well-organised event.', opts:['I have seen','have I seen','I saw','seen I have'], why:'After a negative adverb like "rarely" at the start, the helping verb comes first: have I seen.'},
+  {id:19, skill:'Dependent prepositions', stem:'She is responsible ___ managing the budget.', opts:['of','to','at','for'], why:'The correct phrase is "responsible for".'},
+  {id:20, skill:'Reporting structures', stem:'The company is said ___ its profits last year.', opts:['to have doubled','doubling','that doubled','to double'], why:'For a past action, use "is said to have + past participle".'}
+];
+let fe = null;
+function finalStatus(rows, classId){
+  if(!rows) return {state:'off'};
+  const mine = rows.filter(r => r.class_id === classId);
+  if(!mine.length) return {state:'none'};
+  const p = mine.find(r => r.passed);
+  if(p) return {state:'passed', score:p.score, total:p.total};
+  const last = mine[0];
+  const wait = new Date(last.taken_at).getTime() + 3600000 - Date.now();
+  return {state: wait > 0 ? 'wait' : 'retry', score:last.score, total:last.total, mins: Math.max(1, Math.ceil(wait / 60000))};
+}
+function finalNeeded(total){ return Math.ceil(total * FINAL_PASS / 100); }
+function startFinal(classId, className){
+  const order = FINAL_EXAM.map((q, i) => i);
+  for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+  fe = {classId, className, order, i:0, picks:{}};
+  const need = finalNeeded(FINAL_EXAM.length);
+  classBody.innerHTML = `<div class="panel-card"><h3>Final exam</h3>
+    <p class="sub">${escapeHtml(className)}. There are ${FINAL_EXAM.length} questions. Choose the best word or phrase for each sentence. You need ${need} correct (${FINAL_PASS}%) to pass. There is no time limit. If you do not pass, you can try again after one hour. Your teacher can see your result, and can issue your certificate once you have passed.</p>
+    <div class="rv-row" style="margin-top:0"><button class="btn solid" id="fe-start">Start the exam</button><button class="btn" id="fe-back">Back to My Class</button></div></div>`;
+  document.getElementById('fe-start').addEventListener('click', renderFinalQuestion);
+  document.getElementById('fe-back').addEventListener('click', renderClass);
+}
+function renderFinalQuestion(){
+  if(!fe) return renderClass();
+  if(fe.i >= fe.order.length){ submitFinal(); return; }
+  const q = FINAL_EXAM[fe.order[fe.i]];
+  const pct = Math.round(fe.i / fe.order.length * 100);
+  classBody.innerHTML = `<div class="panel-card">
+    <div class="q-meta">Final exam · Question ${fe.i + 1} of ${fe.order.length}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="q-stem">${escapeHtml(q.stem).replace('___', '<u>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</u>')}</div>
+    <div class="opts">${q.opts.map((o, i) => '<button class="opt" data-i="' + i + '">' + escapeHtml(o) + '</button>').join('')}</div>
+    <div class="rv-row"><button class="btn" id="fe-quit">Quit exam</button></div></div>`;
+  classBody.querySelectorAll('.opt').forEach(b => b.addEventListener('click', ()=>{
+    fe.picks[q.id] = parseInt(b.dataset.i, 10);
+    fe.i++;
+    renderFinalQuestion();
+  }));
+  document.getElementById('fe-quit').addEventListener('click', ()=>{
+    if(confirm('Quit the exam? Your answers will not be saved, and this will not count as an attempt.')){ fe = null; renderClass(); }
+  });
+}
+async function submitFinal(){
+  classBody.innerHTML = '<div class="acct-note" style="margin-top:20px">Marking your exam…</div>';
+  const cur = fe;
+  let res;
+  try{ res = await rpc('submit_final', {p_class: cur.classId, p_answers: cur.picks}); }
+  catch(e){
+    console.error('final exam failed', e);
+    const m = (e && e.message) || '';
+    const text = m === 'too_soon' ? 'You took this exam less than an hour ago. Please try again later.'
+      : m === 'already_passed' ? 'You have already passed this exam.'
+      : m === 'not_a_member' ? 'You are not a member of this class.'
+      : classesNotReady(e) ? 'The final exam is not switched on yet. Please check back soon.'
+      : 'Your answers could not be sent. Please check your connection and try again.';
+    classBody.innerHTML = '<div class="panel-card"><h3>Final exam</h3><p class="sub">' + escapeHtml(text) + '</p><div class="rv-row"><button class="btn solid" id="fe-done">Back to My Class</button></div></div>';
+    document.getElementById('fe-done').addEventListener('click', ()=>{ fe = null; renderClass(); });
+    return;
+  }
+  const need = finalNeeded(res.total);
+  let html;
+  if(res.passed){
+    const missed = (res.wrong || []).map(w => ({q: FINAL_EXAM.find(x => x.id === w.qid), right: w.ans})).filter(x => x.q);
+    if(missed.length){
+      try{
+        const existing = await loadReview();
+        const keys = new Set(existing.map(r => r.data.key));
+        const fresh = [];
+        missed.forEach(({q, right}) => {
+          const picked = q.opts[cur.picks[q.id]];
+          if(picked === undefined || picked === q.opts[right]) return;
+          const original = q.stem.replace('___', picked), corrected = q.stem.replace('___', q.opts[right]);
+          const key = normKey(original) + '>' + normKey(corrected);
+          if(keys.has(key)) return;
+          fresh.push({key, original, corrected, explanation:q.why, type:q.type || 'grammar', scenario:'Final exam', box:0, reps:0,
+            due:new Date().toISOString(), added:new Date().toISOString()});
+        });
+        if(fresh.length){ await itemsAdd('review', fresh); reviewCache = null; updateReviewBadge(); }
+      }catch(e){ console.error(e); }
+    }
+    html = `<div class="panel-card"><div class="q-meta">Final exam result</div>
+      <div class="res-level">Passed</div>
+      <p class="sub">You scored ${res.score} out of ${res.total}. Well done! Your teacher can now issue your certificate.${missed.length ? ' You missed ' + missed.length + ' question' + (missed.length > 1 ? 's' : '') + ' – keep practising those topics: ' + escapeHtml(missed.map(x => x.q.skill).join(', ')) + '.' : ''}</p>
+      <div class="rv-row"><button class="btn solid" id="fe-done">Back to My Class</button></div></div>`;
+  } else {
+    html = `<div class="panel-card"><div class="q-meta">Final exam result</div>
+      <div class="res-level">Not passed yet</div>
+      <p class="sub">You scored ${res.score} out of ${res.total}. You need ${need} to pass. Keep practising with Aria, then try again after one hour. You can do it!</p>
+      <div class="rv-row"><button class="btn solid" id="fe-done">Back to My Class</button></div></div>`;
+  }
+  classBody.innerHTML = html;
+  document.getElementById('fe-done').addEventListener('click', ()=>{ fe = null; renderClass(); });
+}
+
+function finalCell(r){
+  if(r.final_passed) return '<b style="color:var(--teal-deep)">Passed ' + r.final_score + '/' + r.final_total + '</b>';
+  if(r.final_total) return 'Not passed (' + r.final_score + '/' + r.final_total + ')';
+  return 'Not taken';
+}
+function finalText(r){
+  if(r.final_passed) return 'Passed ' + r.final_score + '/' + r.final_total;
+  if(r.final_total) return 'Not passed ' + r.final_score + '/' + r.final_total;
+  return 'Not taken';
+}
 function csvCell(v){ const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function downloadCsv(cls, rows){
-  const head = ['Learner','Level','Sessions','Exchanges','Speaking turns','Last active','Most common errors'];
+  const head = ['Learner','Level','Sessions','Exchanges','Speaking turns','Last active','Most common errors','Final exam'];
   const lines = [head.join(',')].concat(rows.map(r => [
     r.display_name, r.level || 'Not tested', r.sessions, r.exchanges, r.spoken_turns,
     r.last_active ? new Date(r.last_active).toISOString().slice(0,10) : '',
-    (r.top_errors || []).map(e => e.type + ' (' + e.count + ')').join('; ')
+    (r.top_errors || []).map(e => e.type + ' (' + e.count + ')').join('; '),
+    finalText(r)
   ].map(csvCell).join(',')));
   saveBlob(new Blob(['﻿' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'}), 'class-progress-' + new Date().toISOString().slice(0,10) + '.csv');
 }
@@ -1876,7 +2019,7 @@ function openCertModal(cls, learner){
   const sig = readSignatory();
   document.getElementById('ct-learner').textContent = learner.display_name;
   document.getElementById('ct-title').value = 'Certificate of Achievement';
-  document.getElementById('ct-detail').value = 'in recognition of successful participation and progress in ' + cls.name;
+  document.getElementById('ct-detail').value = 'in recognition of passing the final assessment and completing ' + cls.name;
   document.getElementById('ct-sname').value = sig.name || '';
   document.getElementById('ct-stitle').value = sig.title || '';
   const m = document.getElementById('ct-msg'); m.textContent = ''; m.className = 'msg';
