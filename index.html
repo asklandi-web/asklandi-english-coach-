@@ -52,6 +52,11 @@
   .search.has-text .s-clear{display:flex;}
 
   .chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;}
+  .goal-label{font-size:0.78rem;color:var(--muted);margin:18px 0 -4px;letter-spacing:0.02em;}
+  .chip.track{border-color:var(--teal);color:var(--teal-deep);font-weight:500;padding:8px 16px;font-size:0.88rem;}
+  .chip.track.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+  .track-banner{background:#fff;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:10px;padding:12px 16px;margin:4px 0 6px;font-size:0.9rem;line-height:1.5;}
+  .track-banner b{font-weight:600;}
   .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 13px;border-radius:20px;font-size:0.82rem;}
   .chip.active{background:var(--teal-deep);border-color:var(--teal-deep);color:#fff;}
   .chip .count{color:var(--muted);font-size:0.76rem;margin-left:3px;}
@@ -273,6 +278,10 @@
       </div>
     </div>
 
+    <div class="goal-label">My goal</div>
+    <div class="chiprow" id="track-chips"></div>
+    <div class="track-banner" id="track-banner" style="display:none;"></div>
+
     <div class="chiprow" id="domain-chips"></div>
     <div class="chiprow" id="tier-chips"></div>
 
@@ -370,7 +379,16 @@ const DOMAINS = [
   {id:'travel', name:'Travel & Airport'},
   {id:'dining', name:'Restaurant & Dining'},
   {id:'interview', name:'Job Interview'},
-  {id:'smalltalk', name:'Everyday Small Talk'}
+  {id:'smalltalk', name:'Everyday Small Talk'},
+  {id:'ielts', name:'IELTS Speaking'},
+  {id:'academic', name:'Academic English'}
+];
+const TRACKS = [
+  {id:'all', name:'All goals', domains:null, blurb:''},
+  {id:'ielts', name:'IELTS Speaking', domains:['ielts'], blurb:'<b>IELTS Speaking.</b> Practise the three parts of the speaking test with an examiner: short answers (Part 1), a one-to-two-minute talk on a topic (Part 2), and a discussion of bigger ideas (Part 3). Use the mic to speak your answers. You get corrections on your English, not an official band score.'},
+  {id:'academic', name:'Academic English', domains:['academic'], blurb:'<b>Academic English.</b> University situations: meeting classmates, asking lecturers, seminars, supervisor meetings, presentations and respectful disagreement.'},
+  {id:'business', name:'Business & Careers', domains:['business','interview'], blurb:'<b>Business &amp; Careers.</b> Meetings, negotiation, client conversations and job interviews.'},
+  {id:'everyday', name:'Everyday English', domains:['travel','dining','smalltalk'], blurb:'<b>Everyday English.</b> Travel, restaurants and daily conversation.'}
 ];
 const TIERS = ['Foundation','Intermediate','Fluent'];
 
@@ -389,11 +407,23 @@ const SCENARIOS = [
   {id:'int-3', domain:'interview', tier:'Fluent', title:'Negotiating Salary and Start Date', character:'HR director', setting:"You've received an offer and need to negotiate terms professionally.", opening:"We'd love to have you — here's our offer. What are your thoughts on the package and timing?"},
   {id:'sml-1', domain:'smalltalk', tier:'Foundation', title:'Chatting While Waiting for a Bus', character:'A stranger at the bus stop', setting:'You are both waiting and the stranger has just started a casual conversation.', opening:"This bus is always late, isn't it? Are you heading into town too?"},
   {id:'sml-2', domain:'smalltalk', tier:'Intermediate', title:'Catching Up with a Colleague After a Trip', character:'Your colleague, back from leave', setting:'You run into a colleague in the office kitchen after their vacation.', opening:"Hey! I'm back — you would not believe the trip I had. How's everything been here?"},
-  {id:'sml-3', domain:'smalltalk', tier:'Fluent', title:'Navigating a Sensitive Topic Politely at a Dinner Party', character:'A fellow dinner guest', setting:"Conversation has drifted toward a topic you'd rather steer away from, without being rude.", opening:"So what do you really think about all that? I'd love to hear your take."}
+  {id:'sml-3', domain:'smalltalk', tier:'Fluent', title:'Navigating a Sensitive Topic Politely at a Dinner Party', character:'A fellow dinner guest', setting:"Conversation has drifted toward a topic you'd rather steer away from, without being rude.", opening:"So what do you really think about all that? I'd love to hear your take."},
+  {id:'ielts-1', domain:'ielts', tier:'Foundation', title:'Part 1: Introducing Yourself and Your Home', character:'Ms. Clarke, the examiner', setting:'The start of an IELTS-style speaking test. The examiner asks short questions on familiar topics such as your name, home and daily life. Aim for two or three sentences per answer.', opening:"Good morning. My name is Ms. Clarke. Could you tell me your full name, please? And where are you from?"},
+  {id:'ielts-2', domain:'ielts', tier:'Foundation', title:'Part 1: Hobbies and Free Time', character:'Ms. Clarke, the examiner', setting:'Another Part 1 topic. The examiner asks about your free time. Try to give a reason or a small example with each answer.', opening:"Now let's talk about your free time. What do you like to do when you are not working or studying?"},
+  {id:'ielts-3', domain:'ielts', tier:'Intermediate', title:'Part 2: Describe a Place You Enjoyed Visiting', character:'Mr. Evans, the examiner', setting:'Part 2 style long turn. The examiner gives you a topic and you speak for one to two minutes without stopping. Then he asks a short follow-up question.', opening:"Now I'm going to give you a topic. Describe a place you enjoyed visiting. You should say where it is, when you went there, what you did there, and explain why you enjoyed it. Take a moment to think, then speak for as long as you can."},
+  {id:'ielts-4', domain:'ielts', tier:'Intermediate', title:'Part 2: Describe a Person Who Influenced You', character:'Mr. Evans, the examiner', setting:'Part 2 style long turn. You speak about a person who has influenced you, using a clear beginning, middle and end.', opening:"Here is your topic. Describe a person who has had a big influence on you. You should say who this person is, how you know them, what they did, and explain how they influenced you. Take a moment to prepare, then begin when you are ready."},
+  {id:'ielts-5', domain:'ielts', tier:'Fluent', title:'Part 3: Technology and Society', character:'Ms. Clarke, the examiner', setting:'Part 3 style discussion. The examiner asks abstract questions and expects reasons, comparisons and balanced opinions.', opening:"We've been talking about technology in daily life. Do you think technology has made people's lives easier, or has it made them more stressful?"},
+  {id:'ielts-6', domain:'ielts', tier:'Fluent', title:'Part 3: Education and the Future of Work', character:'Mr. Evans, the examiner', setting:'Part 3 style discussion about education and careers. Practise giving opinions, examples and thoughtful counter-points.', opening:"Let's discuss education more generally. How do you think education will need to change over the next twenty years?"},
+  {id:'aca-1', domain:'academic', tier:'Foundation', title:'Introducing Yourself to a Classmate', character:'Maya, a classmate', setting:'Your first week at university. A classmate sits next to you before the lecture begins and starts a friendly conversation.', opening:"Hi, I don't think we've met. I'm Maya. Are you on this programme too?"},
+  {id:'aca-2', domain:'academic', tier:'Foundation', title:'Asking a Lecturer to Clarify an Assignment', character:'Dr. Hassan, your lecturer', setting:"You have come to your lecturer's office hour because you do not fully understand what the assignment requires.", opening:"Come in, please. You said you had a question about the assignment. How can I help?"},
+  {id:'aca-3', domain:'academic', tier:'Intermediate', title:'Contributing to a Seminar Discussion', character:'Dr. Lim, the seminar leader', setting:'A small seminar group is discussing this week\'s reading. The leader invites you to share your view and support it with a reason.', opening:"Let's open this up. What did people make of this week's reading? Does anyone want to start?"},
+  {id:'aca-4', domain:'academic', tier:'Intermediate', title:'Requesting an Extension from Your Supervisor', character:'Professor Okonkwo, your supervisor', setting:'You are falling behind on a deadline for a good reason, and you need to ask politely for more time and explain your plan.', opening:"Thanks for coming to see me. You mentioned in your email that you had something to discuss. What's on your mind?"},
+  {id:'aca-5', domain:'academic', tier:'Fluent', title:'Presenting Your Research and Answering Questions', character:'Dr. Alvarez, the panel chair', setting:'You have just finished a short research presentation. The panel chair asks a challenging question about your method.', opening:"Thank you, that was a clear overview. I have a question about your methodology. Why did you choose that particular sample, and how might it limit your conclusions?"},
+  {id:'aca-6', domain:'academic', tier:'Fluent', title:"Disagreeing Respectfully with a Peer's Argument", character:'Daniel, a fellow student', setting:'In a group project, a peer is very sure about his interpretation of the data. You see it differently and want to disagree without causing offence.', opening:"Honestly, I think the data proves it beyond doubt. Do you see it differently?"}
 ];
 
 let state = {
-  domain:'all', tier:'all', query:'',
+  domain:'all', tier:'all', track:'all', query:'',
   activeScenario:null,
   history:[], // {role:'char'|'user', text}
   errorTally:{},
@@ -401,6 +431,8 @@ let state = {
   sessionEnded:false,
   spokenTurns:0
 };
+
+try{ const t0 = localStorage.getItem('asklandi_track'); if(t0 && TRACKS.some(t=>t.id===t0)) state.track = t0; }catch(e){}
 
 // ---------- storage helpers ----------
 async function loadLocalLog(){
@@ -686,20 +718,49 @@ tabLog.addEventListener('click', ()=> showView('log'));
 tabReview.addEventListener('click', ()=> showView('review'));
 
 // ---------- launcher rendering ----------
+function curTrack(){ return TRACKS.find(t=>t.id===state.track) || TRACKS[0]; }
+function inTrack(sc, tr){ const t = tr || curTrack(); return !t.domains || t.domains.includes(sc.domain); }
+function trackCount(id){
+  const t = TRACKS.find(x=>x.id===id);
+  return SCENARIOS.filter(s => inTrack(s, t) && (state.tier==='all'||s.tier===state.tier)).length;
+}
 function domainCount(id){
-  return SCENARIOS.filter(s => (id==='all'||s.domain===id) && (state.tier==='all'||s.tier===state.tier)).length;
+  return SCENARIOS.filter(s => inTrack(s) && (id==='all'||s.domain===id) && (state.tier==='all'||s.tier===state.tier)).length;
 }
 function tierCount(t){
-  return SCENARIOS.filter(s => (t==='all'||s.tier===t) && (state.domain==='all'||s.domain===state.domain)).length;
+  return SCENARIOS.filter(s => inTrack(s) && (t==='all'||s.tier===t) && (state.domain==='all'||s.domain===state.domain)).length;
+}
+function setTrack(id){
+  state.track = id;
+  state.domain = 'all';
+  try{ localStorage.setItem('asklandi_track', id); }catch(e){}
+  renderChips(); renderGrid();
 }
 function renderChips(){
+  const gWrap = document.getElementById('track-chips');
+  gWrap.innerHTML = '';
+  TRACKS.forEach(t=>{
+    const c = mkChip(t.name, state.track===t.id, trackCount(t.id), ()=> setTrack(t.id));
+    c.classList.add('track');
+    gWrap.appendChild(c);
+  });
+  const banner = document.getElementById('track-banner');
+  const tr = curTrack();
+  if(tr.blurb){ banner.innerHTML = tr.blurb; banner.style.display = ''; }
+  else { banner.style.display = 'none'; }
+
   const dWrap = document.getElementById('domain-chips');
   dWrap.innerHTML = '';
-  const allChip = mkChip('All domains', state.domain==='all', domainCount('all'), ()=>{state.domain='all'; renderChips(); renderGrid();});
-  dWrap.appendChild(allChip);
-  DOMAINS.forEach(d=>{
-    dWrap.appendChild(mkChip(d.name, state.domain===d.id, domainCount(d.id), ()=>{state.domain=d.id; renderChips(); renderGrid();}));
-  });
+  const dList = DOMAINS.filter(d => !tr.domains || tr.domains.includes(d.id));
+  if(dList.length > 1){
+    dWrap.style.display = '';
+    dWrap.appendChild(mkChip('All domains', state.domain==='all', domainCount('all'), ()=>{state.domain='all'; renderChips(); renderGrid();}));
+    dList.forEach(d=>{
+      dWrap.appendChild(mkChip(d.name, state.domain===d.id, domainCount(d.id), ()=>{state.domain=d.id; renderChips(); renderGrid();}));
+    });
+  } else {
+    dWrap.style.display = 'none';
+  }
 
   const tWrap = document.getElementById('tier-chips');
   tWrap.innerHTML = '';
@@ -721,6 +782,7 @@ function renderGrid(){
   const empty = document.getElementById('empty-state');
   const q = state.query.trim().toLowerCase();
   const filtered = SCENARIOS.filter(s=>{
+    if(!inTrack(s)) return false;
     if(state.domain!=='all' && s.domain!==state.domain) return false;
     if(state.tier!=='all' && s.tier!==state.tier) return false;
     if(q && !(s.title.toLowerCase().includes(q) || s.setting.toLowerCase().includes(q))) return false;
@@ -1433,7 +1495,7 @@ async function renderLevelBanner(){
   if(p){
     el.innerHTML = `<div class="lb-text">Your level: <b>${escapeHtml(p.level)}</b> (${p.score}/${p.total} on the level test)</div>
       <div class="lb-actions"><button class="btn solid" id="lb-show">Show my level</button><button class="btn" id="lb-retake">Retake test</button></div>`;
-    document.getElementById('lb-show').addEventListener('click', ()=>{ state.tier = p.level; renderChips(); renderGrid(); });
+    document.getElementById('lb-show').addEventListener('click', ()=>{ state.tier = p.level; state.track = 'all'; state.domain = 'all'; renderChips(); renderGrid(); });
   } else {
     el.innerHTML = `<div class="lb-text"><b>Not sure where to start?</b> Take the 5-minute level test and we will suggest the right scenarios.</div>
       <div class="lb-actions"><button class="btn solid" id="lb-retake">Take the level test</button></div>`;
@@ -1507,7 +1569,7 @@ async function finishTest(){
     </div>
     <div class="rv-row"><button class="btn" id="tq-all">See all ${escapeHtml(level)} scenarios</button>${wrong.length ? '<button class="btn" id="tq-review">Practise my missed questions</button>' : ''}</div></div>`;
   body.querySelectorAll('[data-sid]').forEach(b => b.addEventListener('click', ()=> startSession(SCENARIOS.find(s => s.id === b.dataset.sid))));
-  document.getElementById('tq-all').addEventListener('click', ()=>{ state.tier = level; renderChips(); renderGrid(); showView('launcher'); });
+  document.getElementById('tq-all').addEventListener('click', ()=>{ state.tier = level; state.track = 'all'; state.domain = 'all'; renderChips(); renderGrid(); showView('launcher'); });
   const tr = document.getElementById('tq-review');
   if(tr) tr.addEventListener('click', ()=> showView('review'));
 }
