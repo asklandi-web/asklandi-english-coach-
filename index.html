@@ -52,6 +52,24 @@
   .search.has-text .s-clear{display:flex;}
 
   .chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;}
+  .cl-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+  .cl-form input{flex:1 1 200px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:1rem;background:#fff;}
+  .cl-form input:focus{outline:2px solid var(--teal);outline-offset:1px;}
+  .cl-msg{min-height:20px;font-size:0.86rem;margin:10px 0 0;color:#9A3412;line-height:1.4;}
+  .cl-msg.ok{color:var(--teal-deep);}
+  .cl-list .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap;}
+  .cl-list .t{font-weight:500;}
+  .cl-list .d,.d{font-size:0.84rem;color:var(--muted);line-height:1.45;}
+  .cl-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem;letter-spacing:0.12em;background:#E4EEEC;color:var(--teal-deep);padding:3px 10px;border-radius:6px;}
+  .cl-progress{padding:4px 0 14px;}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;}
+  table.cl-table{width:100%;border-collapse:collapse;font-size:0.85rem;min-width:640px;}
+  table.cl-table th{text-align:left;font-weight:500;color:var(--muted);font-size:0.76rem;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  table.cl-table td{padding:9px 10px;border-bottom:1px solid #EEE9DC;vertical-align:top;}
+  table.cl-table tr:last-child td{border-bottom:none;}
+  .modal textarea{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:0.95rem;background:#fff;resize:vertical;min-height:70px;}
+  .modal textarea:focus{outline:2px solid var(--teal);outline-offset:1px;}
+  .modal .ct-who{font-weight:500;color:var(--teal-deep);}
   .goal-label{font-size:0.78rem;color:var(--muted);margin:18px 0 -4px;letter-spacing:0.02em;}
   .chip.track{border-color:var(--teal);color:var(--teal-deep);font-weight:500;padding:8px 16px;font-size:0.88rem;}
   .chip.track.active{background:var(--teal);border-color:var(--teal);color:#fff;}
@@ -256,6 +274,7 @@
       <nav class="tabs">
         <button id="tab-launcher" class="active">Practice</button>
         <button id="tab-review">Review<span class="badge" id="review-badge" style="display:none"></span></button>
+        <button id="tab-class">My Class</button>
         <button id="tab-log">Coaching Log</button>
       </nav>
       <div class="acct" id="acct-area"></div>
@@ -340,6 +359,14 @@
     <div id="test-body"></div>
   </main>
 
+  <main id="view-class" style="display:none;">
+    <section class="hero" style="padding-top:36px;">
+      <h1 style="font-size:1.8rem;">My Class</h1>
+      <p>Join your teacher's class, or run a class of your own and issue certificates.</p>
+    </section>
+    <div id="class-body"></div>
+  </main>
+
   <main id="view-log" style="display:none;">
     <section class="hero" style="padding-top:36px;">
       <h1 style="font-size:1.8rem;">Coaching log</h1>
@@ -352,6 +379,32 @@
 
 </div>
 
+
+<div class="modal-back" id="cert-modal" role="dialog" aria-modal="true" aria-labelledby="ct-heading">
+  <div class="modal" style="max-width:460px;">
+    <button class="x" id="ct-close" aria-label="Close">&times;</button>
+    <form id="ct-form" novalidate>
+      <h3 id="ct-heading">Issue a certificate</h3>
+      <p class="lead">For <span class="ct-who" id="ct-learner"></span>. You can download the PDF straight after issuing it, and the learner can download it from My Class.</p>
+      <label for="ct-title">Certificate title</label>
+      <input id="ct-title" type="text" maxlength="160" autocomplete="off">
+      <label for="ct-detail">Wording under the name</label>
+      <textarea id="ct-detail" maxlength="400"></textarea>
+      <label for="ct-sname">Signed by (name)</label>
+      <input id="ct-sname" type="text" maxlength="120" autocomplete="off" placeholder="e.g. the Program Head">
+      <label for="ct-stitle">Signer's title</label>
+      <input id="ct-stitle" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Program Head, Landi Institute">
+      <div class="msg" id="ct-msg"></div>
+      <button class="go-btn" id="ct-go" type="submit">Issue certificate</button>
+    </form>
+    <div id="ct-done" style="display:none">
+      <h3>Certificate issued</h3>
+      <p class="lead" id="ct-done-text"></p>
+      <button class="go-btn" id="ct-download" type="button">Download PDF</button>
+      <button class="go-btn" id="ct-done-close" type="button" style="background:none;color:var(--teal-deep);border:1px solid var(--teal-deep)">Close</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-back" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
   <div class="modal">
@@ -615,6 +668,7 @@ async function doSignOut(){
   updateReviewBadge(); renderLevelBanner();
   if(viewLog.style.display !== 'none') renderLog();
   if(viewReview.style.display !== 'none') renderReview();
+  if(viewClass.style.display !== 'none') renderClass();
 }
 async function submitAuth(ev){
   ev.preventDefault();
@@ -649,6 +703,7 @@ async function submitAuth(ev){
     document.getElementById('auth-pass').value = '';
     if(viewLog.style.display !== 'none') renderLog();
     if(viewReview.style.display !== 'none') renderReview();
+  if(viewClass.style.display !== 'none') renderClass();
   }catch(e){
     msg.textContent = e.friendly ? e.message : 'Something went wrong. Please try again.';
   }
@@ -690,6 +745,8 @@ langSelect.addEventListener('change', ()=>{
 // ---------- navigation ----------
 const tabLauncher = document.getElementById('tab-launcher');
 const tabLog = document.getElementById('tab-log');
+const tabClass = document.getElementById('tab-class');
+const viewClass = document.getElementById('view-class');
 const viewLauncher = document.getElementById('view-launcher');
 const viewSession = document.getElementById('view-session');
 const viewLog = document.getElementById('view-log');
@@ -699,22 +756,26 @@ const viewTest = document.getElementById('view-test');
 
 function showView(name){
   stopSpeaking();
-  if(name!=='session') stopListening();
+  if(name!=='session') stopListening(true);
   viewLauncher.style.display = name==='launcher' ? '' : 'none';
   viewSession.style.display = name==='session' ? '' : 'none';
   viewLog.style.display = name==='log' ? '' : 'none';
   viewReview.style.display = name==='review' ? '' : 'none';
   viewTest.style.display = name==='test' ? '' : 'none';
+  viewClass.style.display = name==='class' ? '' : 'none';
   tabLauncher.classList.toggle('active', name==='launcher' || name==='session' || name==='test');
   tabLog.classList.toggle('active', name==='log');
+  tabClass.classList.toggle('active', name==='class');
   tabReview.classList.toggle('active', name==='review');
   if(name==='log') renderLog();
+  if(name==='class') renderClass();
   if(name==='review') renderReview();
   if(name==='test') renderTestIntro();
   window.scrollTo(0,0);
 }
 tabLauncher.addEventListener('click', ()=> showView(state.activeScenario && !state.sessionEnded ? 'session' : 'launcher'));
 tabLog.addEventListener('click', ()=> showView('log'));
+tabClass.addEventListener('click', ()=> showView('class'));
 tabReview.addEventListener('click', ()=> showView('review'));
 
 // ---------- launcher rendering ----------
@@ -1019,8 +1080,18 @@ voiceToggle.addEventListener('click', ()=>{
 renderVoiceToggle();
 
 // -- speak your reply
-function stopListening(){
-  if(recog && listening){ try{ recog.stop(); }catch(e){} }
+let recToken = 0;
+function stopListening(hard){
+  if(recog && listening){
+    if(hard){
+      recToken++;                         // ignore anything the old session reports after this
+      try{ recog.abort(); }catch(e){}
+      setListening(false);
+      if(/^Listening/.test(voiceStatusEl.textContent)) setVoiceStatus('');
+    }else{
+      try{ recog.stop(); }catch(e){}
+    }
+  }
 }
 function setListening(on){
   listening = on;
@@ -1033,14 +1104,17 @@ function startListening(){
   stopSpeaking();                    // so the mic does not hear Aria
   const base = userInput.value.trim();
   const rec = new SpeechRec();
+  const myToken = ++recToken;
   recog = rec;
   rec.lang = 'en-US';
   rec.interimResults = true;
   rec.continuous = false;
   rec.maxAlternatives = 1;
   let gotText = false, failed = false;
-  rec.onstart = ()=>{ setListening(true); setVoiceStatus('Listening… speak now, then tap Send.'); };
+  const live = ()=> myToken === recToken;
+  rec.onstart = ()=>{ if(!live()) return; setListening(true); setVoiceStatus('Listening… speak now, then tap Send.'); };
   rec.onresult = ev=>{
+    if(!live()) return;
     let finalT = '', interimT = '';
     for(let i=0;i<ev.results.length;i++){
       const r = ev.results[i];
@@ -1053,6 +1127,7 @@ function startListening(){
     }
   };
   rec.onerror = ev=>{
+    if(!live()) return;
     failed = true;
     const code = ev && ev.error;
     if(code === 'not-allowed' || code === 'service-not-allowed'){
@@ -1068,6 +1143,7 @@ function startListening(){
     }
   };
   rec.onend = ()=>{
+    if(!live()) return;
     setListening(false);
     if(gotText){
       micUsedForThis = true;
@@ -1075,11 +1151,17 @@ function startListening(){
       userInput.focus();
     }else if(!failed){
       setVoiceStatus("I didn't catch that. Tap the mic and try again.", true);
+    }else if(/^Listening/.test(voiceStatusEl.textContent)){
+      setVoiceStatus('');
     }
   };
   try{ rec.start(); }
   catch(e){ setListening(false); setVoiceStatus('Could not start the microphone. Please try again.', true); }
 }
+// release the microphone and stop Aria whenever the page is hidden or left
+function releaseVoice(){ stopSpeaking(); stopListening(true); }
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) releaseVoice(); });
+window.addEventListener('pagehide', releaseVoice);
 if(!SpeechRec){
   micBtn.style.display = 'none';     // browser has no speech recognition: typing still works
 }else{
@@ -1096,7 +1178,7 @@ async function handleSend(){
   if(!text || state.sessionEnded) return;
   userInput.value = '';
   sendBtn.disabled = true;
-  stopListening();
+  stopListening(true);
   stopSpeaking();
   unlockSpeech();
   const wasSpoken = micUsedForThis;
@@ -1147,7 +1229,7 @@ userInput.addEventListener('keydown', e=>{ if(e.key==='Enter') handleSend(); });
 document.getElementById('end-session').addEventListener('click', endSession);
 
 async function endSession(){
-  stopSpeaking(); stopListening();
+  stopSpeaking(); stopListening(true);
   state.sessionEnded = true;
   document.querySelector('.composer').style.display = 'none';
   document.getElementById('end-session').style.display = 'none';
@@ -1576,6 +1658,385 @@ async function finishTest(){
 
 // ---------- init ----------
 renderAccount();
+// ---------- classes, teacher progress, certificates ----------
+const classBody = document.getElementById('class-body');
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newClassCode(){
+  const a = new Uint32Array(6);
+  (window.crypto || window.msCrypto).getRandomValues(a);
+  return Array.from(a).map(n => CODE_CHARS[n % CODE_CHARS.length]).join('');
+}
+function fmtCode(c){ return (c && c.length === 6) ? c.slice(0,3) + '-' + c.slice(3) : (c || ''); }
+function fmtDate(iso){
+  try{ return new Date(iso).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}); }catch(e){ return ''; }
+}
+function fmtDateLong(iso){
+  try{ return new Date(iso).toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}); }catch(e){ return ''; }
+}
+async function rpc(name, body){
+  const token = await getToken();
+  if(!token) throw new Error('not_signed_in');
+  const res = await fetch(SB_URL + '/rest/v1/rpc/' + name, {
+    method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer ' + token,'Content-Type':'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(()=>null);
+  if(!res.ok){
+    const err = new Error((data && (data.message || data.hint)) || ('rpc_' + res.status));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+function classError(e){
+  const m = (e && e.message) || '';
+  if(m === 'class_not_found') return 'That class code was not found. Please check it and try again.';
+  if(m === 'name_required') return 'Please type your name as it should appear on certificates.';
+  if(m === 'not_signed_in') return 'Please sign in first.';
+  if(m === 'not_your_class') return 'You can only view progress for classes you created.';
+  return 'Something went wrong. Please try again.';
+}
+function classesNotReady(e){
+  const m = (e && e.message) || '';
+  return /db_404|Could not find the function|PGRST20|schema cache|does not exist/i.test(m) || (e && e.status === 404);
+}
+
+async function renderClass(){
+  if(!auth){
+    classBody.innerHTML = `<div class="panel-card"><h3>Sign in to use classes</h3>
+      <p class="sub">Classes let a teacher follow a group's practice and issue certificates. Sign in or create a free account to join a class or run your own.</p>
+      <div class="rv-row"><button class="btn solid" id="cl-signin">Sign in or create an account</button></div></div>`;
+    document.getElementById('cl-signin').addEventListener('click', ()=> openAuth('in'));
+    return;
+  }
+  classBody.innerHTML = '<div class="acct-note">Loading…</div>';
+  let mine = [], teaching = [], certs = [];
+  try{
+    const res = await Promise.all([
+      rpc('my_classes'),
+      dbFetch('classes?select=id,name,code,created_at&order=created_at.desc', {method:'GET'}).then(r => r.json()),
+      dbFetch('certificates?select=*&learner_id=eq.' + encodeURIComponent(auth.id) + '&order=issued_at.desc', {method:'GET'}).then(r => r.json())
+    ]);
+    mine = res[0] || []; teaching = res[1] || []; certs = res[2] || [];
+  }catch(e){
+    console.error('classes load failed', e);
+    classBody.innerHTML = classesNotReady(e)
+      ? '<div class="panel-card"><h3>Classes are not switched on yet</h3><p class="sub">The administrator still needs to finish the classes setup. Please check back soon.</p></div>'
+      : '<div class="panel-card"><h3>Could not load your classes</h3><p class="sub">Please check your connection and try again.</p><div class="rv-row"><button class="btn" id="cl-retry">Try again</button></div></div>';
+    const rb = document.getElementById('cl-retry'); if(rb) rb.addEventListener('click', renderClass);
+    return;
+  }
+  const savedName = (function(){ try{ return localStorage.getItem('asklandi_name') || ''; }catch(e){ return ''; } })();
+  const certHtml = certs.length ? `<div class="panel-card"><h3>My certificates</h3>
+      <p class="sub">Issued to you by your teacher. Download a PDF to keep or share.</p>
+      <div class="cl-list">${certs.map(c => `<div class="row"><div><div class="t">${escapeHtml(c.title)}</div>
+        <div class="d">${escapeHtml(c.learner_name)} · ${escapeHtml(fmtDate(c.issued_at))}</div></div>
+        <button class="btn solid" data-cert="${escapeHtml(c.id)}">Download PDF</button></div>`).join('')}</div></div>` : '';
+  const mineHtml = mine.length ? `<div class="cl-list" style="margin-top:14px"><div class="d" style="margin-bottom:4px">Classes you have joined</div>
+      ${mine.map(c => `<div class="row"><div><div class="t">${escapeHtml(c.class_name)}</div>
+        <div class="d">Joined as ${escapeHtml(c.display_name)} · ${escapeHtml(fmtDate(c.joined_at))}</div></div>
+        <button class="btn" data-leave="${escapeHtml(c.class_id)}">Leave</button></div>`).join('')}</div>` : '';
+  const teachHtml = teaching.length ? `<div class="cl-list" style="margin-top:14px">
+      ${teaching.map(c => `<div class="cls" data-cls="${escapeHtml(c.id)}"><div class="row">
+        <div><div class="t">${escapeHtml(c.name)}</div><div class="d">Class code: <span class="cl-code">${escapeHtml(fmtCode(c.code))}</span></div></div>
+        <div class="rv-row" style="margin:0"><button class="btn solid" data-prog="${escapeHtml(c.id)}">View progress</button>
+        <button class="btn" data-delcls="${escapeHtml(c.id)}">Delete</button></div></div>
+        <div class="cl-progress" id="prog-${escapeHtml(c.id)}" style="display:none"></div></div>`).join('')}</div>` : '';
+  classBody.innerHTML = `${certHtml}
+    <div class="panel-card"><h3>Join a class</h3>
+      <p class="sub">Enter the code from your teacher. Your teacher will see a progress summary: your level, number of practice sessions, speaking turns and your most common error types. They cannot read your messages.</p>
+      <div class="cl-form"><input id="cl-code" placeholder="Class code, e.g. K7M-2QD" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <input id="cl-name" placeholder="Your full name (printed on certificates)" autocomplete="name" value="${escapeHtml(savedName)}">
+        <button class="btn solid" id="cl-join">Join class</button></div>
+      <div class="cl-msg" id="cl-join-msg"></div>${mineHtml}</div>
+    <div class="panel-card"><h3>Teach a class</h3>
+      <p class="sub">Create a class, share its code with your learners, then follow their progress and issue certificates.</p>
+      <div class="cl-form"><input id="cl-newname" placeholder="Class name, e.g. Taylor's Academic English A" maxlength="80" autocomplete="off">
+        <button class="btn solid" id="cl-create">Create class</button></div>
+      <div class="cl-msg" id="cl-create-msg"></div>${teachHtml}</div>`;
+  wireClass(certs, teaching);
+}
+
+function wireClass(certs, teaching){
+  classBody.querySelectorAll('[data-cert]').forEach(b => b.addEventListener('click', async ()=>{
+    const cert = certs.find(c => c.id === b.dataset.cert);
+    if(!cert) return;
+    const old = b.textContent; b.disabled = true; b.textContent = 'Preparing…';
+    try{ await downloadCertificate(cert); }catch(e){ console.error(e); alert('Sorry, the certificate could not be prepared. Please try again.'); }
+    b.disabled = false; b.textContent = old;
+  }));
+  classBody.querySelectorAll('[data-leave]').forEach(b => b.addEventListener('click', async ()=>{
+    if(!confirm('Leave this class? Your teacher will no longer see your progress.')) return;
+    try{ await dbFetch('class_members?class_id=eq.' + encodeURIComponent(b.dataset.leave) + '&user_id=eq.' + encodeURIComponent(auth.id), {method:'DELETE'}); }
+    catch(e){ console.error(e); alert('Could not leave the class. Please try again.'); return; }
+    renderClass();
+  }));
+  document.getElementById('cl-join').addEventListener('click', joinClass);
+  document.getElementById('cl-create').addEventListener('click', createClass);
+  classBody.querySelectorAll('[data-prog]').forEach(b => b.addEventListener('click', ()=> toggleProgress(b.dataset.prog, teaching)));
+  classBody.querySelectorAll('[data-delcls]').forEach(b => b.addEventListener('click', async ()=>{
+    if(!confirm('Delete this class? Learners will no longer be linked to it. Certificates already issued stay with the learners.')) return;
+    try{ await dbFetch('classes?id=eq.' + encodeURIComponent(b.dataset.delcls), {method:'DELETE'}); }
+    catch(e){ console.error(e); alert('Could not delete the class. Please try again.'); return; }
+    renderClass();
+  }));
+}
+
+async function joinClass(){
+  const msg = document.getElementById('cl-join-msg');
+  const code = document.getElementById('cl-code').value.trim();
+  const name = document.getElementById('cl-name').value.trim();
+  msg.className = 'cl-msg';
+  if(!code){ msg.textContent = 'Please type the class code.'; return; }
+  if(!name){ msg.textContent = 'Please type your name as it should appear on certificates.'; return; }
+  const btn = document.getElementById('cl-join'); btn.disabled = true;
+  try{
+    const r = await rpc('join_class', {p_code: code, p_name: name});
+    try{ localStorage.setItem('asklandi_name', name); }catch(e){}
+    msg.className = 'cl-msg ok';
+    msg.textContent = 'You joined ' + ((r && r.class_name) || 'the class') + '.';
+    setTimeout(renderClass, 900);
+  }catch(e){
+    console.error(e);
+    msg.textContent = classesNotReady(e) ? 'Classes are not switched on yet. Please check back soon.' : classError(e);
+    btn.disabled = false;
+  }
+}
+
+async function createClass(){
+  const msg = document.getElementById('cl-create-msg');
+  const name = document.getElementById('cl-newname').value.trim();
+  msg.className = 'cl-msg';
+  if(name.length < 2){ msg.textContent = 'Please give the class a name (at least 2 letters).'; return; }
+  const btn = document.getElementById('cl-create'); btn.disabled = true;
+  let done = false;
+  for(let i = 0; i < 6 && !done; i++){
+    try{
+      await dbFetch('classes', {method:'POST', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({name, code: newClassCode()})});
+      done = true;
+    }catch(e){
+      if(!/db_409/.test(e.message)){ console.error(e); msg.textContent = classesNotReady(e) ? 'Classes are not switched on yet. Please check back soon.' : 'Could not create the class. Please try again.'; btn.disabled = false; return; }
+    }
+  }
+  if(!done){ msg.textContent = 'Could not create a unique class code. Please try again.'; btn.disabled = false; return; }
+  renderClass();
+}
+
+async function toggleProgress(id, teaching){
+  const box = document.getElementById('prog-' + id);
+  if(box.style.display !== 'none'){ box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.innerHTML = '<div class="d" style="padding:10px 0">Loading progress…</div>';
+  let rows;
+  try{ rows = await rpc('class_progress', {p_class: id}); }
+  catch(e){ console.error(e); box.innerHTML = '<div class="d" style="padding:10px 0">' + escapeHtml(classError(e)) + '</div>'; return; }
+  const cls = teaching.find(c => c.id === id) || {name:'Class'};
+  if(!rows.length){
+    box.innerHTML = '<div class="d" style="padding:10px 0">No learners have joined yet. Share the class code <b>' + escapeHtml(fmtCode(cls.code)) + '</b> with them.</div>';
+    return;
+  }
+  const body = rows.map((r, i) => {
+    const errs = (r.top_errors || []).map(e => escapeHtml(e.type) + ' (' + e.count + ')').join(', ') || '—';
+    return `<tr><td><b>${escapeHtml(r.display_name)}</b></td><td>${escapeHtml(r.level || 'Not tested')}</td><td>${r.sessions}</td><td>${r.spoken_turns}</td>
+      <td>${r.last_active ? escapeHtml(fmtDate(r.last_active)) : '—'}</td><td>${errs}</td>
+      <td><button class="btn" data-issue="${i}">Certificate</button></td></tr>`;
+  }).join('');
+  box.innerHTML = `<div class="tbl-wrap"><table class="cl-table"><thead><tr><th>Learner</th><th>Level</th><th>Sessions</th><th>Speaking turns</th><th>Last active</th><th>Most common errors</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="rv-row"><button class="btn" id="csv-${escapeHtml(id)}">Download CSV</button></div>`;
+  box.querySelectorAll('[data-issue]').forEach(b => b.addEventListener('click', ()=> openCertModal(cls, rows[+b.dataset.issue])));
+  document.getElementById('csv-' + id).addEventListener('click', ()=> downloadCsv(cls, rows));
+}
+
+function csvCell(v){ const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadCsv(cls, rows){
+  const head = ['Learner','Level','Sessions','Exchanges','Speaking turns','Last active','Most common errors'];
+  const lines = [head.join(',')].concat(rows.map(r => [
+    r.display_name, r.level || 'Not tested', r.sessions, r.exchanges, r.spoken_turns,
+    r.last_active ? new Date(r.last_active).toISOString().slice(0,10) : '',
+    (r.top_errors || []).map(e => e.type + ' (' + e.count + ')').join('; ')
+  ].map(csvCell).join(',')));
+  saveBlob(new Blob(['﻿' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'}), 'class-progress-' + new Date().toISOString().slice(0,10) + '.csv');
+}
+function saveBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(url), 30000);
+}
+
+// ----- issuing a certificate -----
+let certTarget = null;
+function readSignatory(){
+  try{ return JSON.parse(localStorage.getItem('asklandi_signatory') || '{}'); }catch(e){ return {}; }
+}
+function openCertModal(cls, learner){
+  certTarget = {cls, learner};
+  const sig = readSignatory();
+  document.getElementById('ct-learner').textContent = learner.display_name;
+  document.getElementById('ct-title').value = 'Certificate of Achievement';
+  document.getElementById('ct-detail').value = 'in recognition of successful participation and progress in ' + cls.name;
+  document.getElementById('ct-sname').value = sig.name || '';
+  document.getElementById('ct-stitle').value = sig.title || '';
+  const m = document.getElementById('ct-msg'); m.textContent = ''; m.className = 'msg';
+  document.getElementById('ct-form').style.display = '';
+  document.getElementById('ct-done').style.display = 'none';
+  document.getElementById('cert-modal').classList.add('open');
+}
+function closeCertModal(){ document.getElementById('cert-modal').classList.remove('open'); }
+async function issueCertificate(ev){
+  ev.preventDefault();
+  const msg = document.getElementById('ct-msg');
+  const title = document.getElementById('ct-title').value.trim();
+  const detail = document.getElementById('ct-detail').value.trim();
+  const sname = document.getElementById('ct-sname').value.trim();
+  const stitle = document.getElementById('ct-stitle').value.trim();
+  msg.className = 'msg';
+  if(title.length < 2){ msg.textContent = 'Please type the certificate title.'; return; }
+  if(!sname){ msg.textContent = 'Please type the name of the person signing.'; return; }
+  const btn = document.getElementById('ct-go'); btn.disabled = true; btn.textContent = 'Issuing…';
+  try{
+    const res = await dbFetch('certificates', {method:'POST', headers:{'Prefer':'return=representation'}, body: JSON.stringify({
+      class_id: certTarget.cls.id, learner_id: certTarget.learner.user_id, learner_name: certTarget.learner.display_name,
+      title, detail: detail || null, signatory_name: sname, signatory_title: stitle || null
+    })});
+    const rows = await res.json();
+    const cert = Array.isArray(rows) ? rows[0] : rows;
+    try{ localStorage.setItem('asklandi_signatory', JSON.stringify({name:sname, title:stitle})); }catch(e){}
+    document.getElementById('ct-form').style.display = 'none';
+    const done = document.getElementById('ct-done'); done.style.display = '';
+    document.getElementById('ct-done-text').textContent = 'Certificate issued to ' + certTarget.learner.display_name + '. They can download it from the My Class tab.';
+    const dl = document.getElementById('ct-download');
+    dl.onclick = async ()=>{ dl.disabled = true; dl.textContent = 'Preparing…'; try{ await downloadCertificate(cert); }catch(e){ console.error(e); alert('Sorry, the certificate could not be prepared.'); } dl.disabled = false; dl.textContent = 'Download PDF'; };
+  }catch(e){
+    console.error(e);
+    msg.textContent = 'Could not issue the certificate. Please try again.';
+  }
+  btn.disabled = false; btn.textContent = 'Issue certificate';
+}
+document.getElementById('ct-form').addEventListener('submit', issueCertificate);
+document.getElementById('ct-close').addEventListener('click', closeCertModal);
+document.getElementById('ct-done-close').addEventListener('click', closeCertModal);
+document.getElementById('cert-modal').addEventListener('click', e=>{ if(e.target.id === 'cert-modal') closeCertModal(); });
+
+// ----- certificate PDF (drawn on a canvas, wrapped in a one-page A4 PDF) -----
+function wrapLines(g, text, maxW){
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = []; let cur = '';
+  words.forEach(w => {
+    const t = cur ? cur + ' ' + w : w;
+    if(g.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else { cur = t; }
+  });
+  if(cur) lines.push(cur);
+  return lines;
+}
+async function drawCertificate(cert){
+  const W = 2480, H = 1754;                       // A4 landscape at 300 dpi
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  try{
+    await Promise.all([
+      document.fonts.load('600 80px Fraunces'), document.fonts.load('italic 400 80px Fraunces'),
+      document.fonts.load('400 40px "IBM Plex Sans"'), document.fonts.load('600 40px "IBM Plex Sans"')
+    ]);
+  }catch(e){}
+  const SERIF = 'Fraunces, Georgia, "Times New Roman", serif';
+  const SANS = '"IBM Plex Sans", Helvetica, Arial, sans-serif';
+  const INDIGO = '#2E2A7E', RED = '#D9532F', INK = '#132A2C', MUTED = '#5C6B6C';
+  g.fillStyle = '#FFFDF7'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = INDIGO; g.lineWidth = 14; g.strokeRect(70, 70, W - 140, H - 140);
+  g.strokeStyle = RED; g.lineWidth = 4; g.strokeRect(104, 104, W - 208, H - 208);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+
+  g.fillStyle = INDIGO; g.font = '600 52px ' + SANS;
+  try{ g.letterSpacing = '14px'; }catch(e){}
+  g.fillText('LANDI INSTITUTE', W / 2 + 7, 290);
+  try{ g.letterSpacing = '0px'; }catch(e){}
+  g.fillStyle = RED; g.fillRect(W / 2 - 90, 330, 180, 6);
+
+  let size = 160; g.fillStyle = INK;
+  const titleText = cert.title || 'Certificate of Achievement';
+  do{ g.font = '600 ' + size + 'px ' + SERIF; size -= 6; }while(g.measureText(titleText).width > 1850 && size > 60);
+  g.fillText(titleText, W / 2, 520);
+
+  g.fillStyle = MUTED; g.font = '400 54px ' + SANS;
+  g.fillText('This certificate is proudly presented to', W / 2, 660);
+
+  size = 190; g.fillStyle = INDIGO;
+  do{ g.font = 'italic 400 ' + size + 'px ' + SERIF; size -= 6; }while(g.measureText(cert.learner_name).width > 1900 && size > 70);
+  g.fillText(cert.learner_name, W / 2, 880);
+  g.strokeStyle = RED; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(W / 2 - 700, 930); g.lineTo(W / 2 + 700, 930); g.stroke();
+
+  if(cert.detail){
+    g.fillStyle = INK; g.font = '400 58px ' + SANS;
+    const lines = wrapLines(g, cert.detail, 1750).slice(0, 3);
+    lines.forEach((ln, i) => g.fillText(ln, W / 2, 1040 + i * 80));
+  }
+
+  // signature (left) and date (centre)
+  g.strokeStyle = INK; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(280, 1325); g.lineTo(900, 1325); g.stroke();
+  g.textAlign = 'center'; g.fillStyle = INK; g.font = '600 46px ' + SANS;
+  g.fillText(cert.signatory_name || '', 590, 1383);
+  g.fillStyle = MUTED; g.font = '400 38px ' + SANS;
+  if(cert.signatory_title) g.fillText(cert.signatory_title, 590, 1435);
+  g.fillStyle = INK; g.font = '400 44px ' + SANS;
+  g.fillText(fmtDateLong(cert.issued_at), 1240, 1305);
+  g.beginPath(); g.moveTo(1000, 1325); g.lineTo(1480, 1325); g.stroke();
+  g.fillStyle = MUTED; g.font = '400 38px ' + SANS;
+  g.fillText('Date of issue', 1240, 1375);
+
+  // footer text (left) and logo (bottom right)
+  g.textAlign = 'left'; g.fillStyle = MUTED; g.font = '400 30px ' + SANS;
+  g.fillText('Certificate no. ' + String(cert.id || '').replace(/-/g, '').slice(0, 8).toUpperCase(), 190, H - 232);
+  g.fillText('www.institutelandi.com · CV. Landi Sukses Abadi · english.ask-landi.ai', 190, H - 180);
+  const logo = document.querySelector('header.top img');
+  if(logo){
+    try{ if(logo.decode) await logo.decode(); }catch(e){}
+    if(logo.naturalWidth){
+      const lw = 330, lh = lw * logo.naturalHeight / logo.naturalWidth;
+      g.drawImage(logo, W - 190 - lw, H - 160 - lh, lw, lh);
+    }
+  }
+  return cv;
+}
+function b64ToBytes(b64){
+  const bin = atob(b64); const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function jpegToPdf(jpeg, w, h){
+  const enc = new TextEncoder();
+  const parts = []; const offs = []; let pos = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.length; };
+  const obj = (n, body) => { offs[n] = pos; push(n + ' 0 obj\n' + body + '\nendobj\n'); };
+  push('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  offs[4] = pos;
+  push('4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>\nstream\n');
+  push(jpeg); push('\nendstream\nendobj\n');
+  const content = 'q\n842 0 0 595 0 0 cm\n/Im0 Do\nQ\n';
+  obj(5, '<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream');
+  obj(6, '<< /Title (Certificate) /Producer (ASKLANDI 3.0) >>');
+  const xref = pos;
+  let x = 'xref\n0 7\n0000000000 65535 f \n';
+  for(let i = 1; i <= 6; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  push(x + 'trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+  return new Blob(parts, {type:'application/pdf'});
+}
+async function downloadCertificate(cert){
+  const cv = await drawCertificate(cert);
+  const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+  const pdf = jpegToPdf(b64ToBytes(dataUrl.split(',')[1]), cv.width, cv.height);
+  const safe = String(cert.learner_name || 'certificate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'certificate';
+  saveBlob(pdf, 'landi-certificate-' + safe + '.pdf');
+}
+
+
 renderChips();
 renderGrid();
 renderLevelBanner();
