@@ -198,6 +198,7 @@
   .modal .msg.ok{color:var(--teal-deep);}
   .modal .go-btn{width:100%;padding:12px;border:none;border-radius:999px;background:var(--teal-deep);color:#fff;font-size:0.95rem;margin-top:6px;}
   .modal .go-btn:disabled{opacity:0.55;cursor:default;}
+  .modal .linkbtn{display:block;background:none;border:0;color:var(--teal-deep);text-decoration:underline;font-size:0.84rem;padding:8px 0 0;cursor:pointer;margin:0 auto;}
   .modal .fine{font-size:0.74rem;color:var(--muted);margin:12px 0 0;line-height:1.45;}
   .acct-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:0.86rem;color:var(--muted);margin-top:20px;}
   .acct-note button{border:1px solid var(--teal-deep);background:none;color:var(--teal-deep);padding:5px 12px;border-radius:999px;font-size:0.82rem;}
@@ -410,20 +411,24 @@
   <div class="modal">
     <button class="x" id="auth-close" aria-label="Close">&times;</button>
     <h3 id="auth-title">Save your progress</h3>
-    <p class="lead">Make a free account so your coaching log follows you to any phone or computer.</p>
+    <p class="lead" id="auth-lead">Make a free account so your coaching log follows you to any phone or computer.</p>
     <div class="mtabs">
       <button type="button" id="mt-in" class="active">Sign in</button>
       <button type="button" id="mt-up">Create account</button>
     </div>
     <form id="auth-form" novalidate>
-      <label for="auth-email">Email</label>
+      <label for="auth-email" id="auth-email-label">Email</label>
       <input id="auth-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com">
-      <label for="auth-pass">Password</label>
+      <label for="auth-pass" id="auth-pass-label">Password</label>
       <input id="auth-pass" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+      <label for="auth-pass2" id="auth-pass2-label" style="display:none">Repeat the new password</label>
+      <input id="auth-pass2" type="password" autocomplete="new-password" placeholder="Type it again" style="display:none">
       <div class="msg" id="auth-msg" role="status"></div>
       <button class="go-btn" id="auth-go" type="submit">Sign in</button>
+      <button class="linkbtn" id="auth-forgot" type="button">Forgot your password?</button>
+      <button class="linkbtn" id="auth-back" type="button" style="display:none">Back to sign in</button>
     </form>
-    <p class="fine">Your practice still works without an account. If you forget your password, please ask your teacher or Landi Institute to reset it.</p>
+    <p class="fine">Your practice still works without an account.</p>
   </div>
 </div>
 <script>
@@ -546,6 +551,8 @@ function friendlyAuthError(status, body){
   if(low.includes('already registered') || low.includes('already been registered')) return 'This email already has an account. Tap "Sign in" instead.';
   if(low.includes('password') && (low.includes('short') || low.includes('least') || low.includes('weak'))) return 'Please choose a longer password (at least 8 characters).';
   if(low.includes('valid email') || low.includes('invalid email') || low.includes('unable to validate email')) return 'Please check the email address.';
+  if(low.includes('different from the old password') || low.includes('same password')) return 'Please choose a password that is different from your old one.';
+  if(low.includes('not authorized') || low.includes('sending') || status === 500) return 'We could not send the email right now. Please try again later or contact Landi Institute.';
   if(status === 429 || low.includes('rate limit')) return 'Too many attempts. Please wait a few minutes and try again.';
   if(low.includes('signups not allowed')) return 'New accounts are closed right now. Please contact Landi Institute.';
   return 'Something went wrong. Please try again.';
@@ -645,16 +652,29 @@ function renderAccount(){
 }
 function setAuthMode(mode){
   authMode = mode;
-  document.getElementById('mt-in').classList.toggle('active', mode==='in');
-  document.getElementById('mt-up').classList.toggle('active', mode==='up');
-  document.getElementById('auth-go').textContent = mode==='in' ? 'Sign in' : 'Create my account';
-  document.getElementById('auth-pass').setAttribute('autocomplete', mode==='in' ? 'current-password' : 'new-password');
-  const msg = document.getElementById('auth-msg'); msg.textContent=''; msg.className='msg';
+  const q = id => document.getElementById(id);
+  const reset = mode === 'reset', fresh = mode === 'newpass', plain = !reset && !fresh;
+  q('mt-in').classList.toggle('active', mode==='in');
+  q('mt-up').classList.toggle('active', mode==='up');
+  document.querySelector('#auth-modal .mtabs').style.display = plain ? '' : 'none';
+  q('auth-title').textContent = reset ? 'Reset your password' : fresh ? 'Choose a new password' : 'Save your progress';
+  q('auth-lead').textContent = reset ? 'Type the email you signed up with. We will send you a link to choose a new password.'
+    : fresh ? 'Choose a new password for your account (at least 8 characters).'
+    : 'Make a free account so your coaching log follows you to any phone or computer.';
+  q('auth-email-label').style.display = q('auth-email').style.display = fresh ? 'none' : '';
+  q('auth-pass-label').style.display = q('auth-pass').style.display = reset ? 'none' : '';
+  q('auth-pass-label').textContent = fresh ? 'New password' : 'Password';
+  q('auth-pass2-label').style.display = q('auth-pass2').style.display = fresh ? '' : 'none';
+  q('auth-go').textContent = mode==='in' ? 'Sign in' : mode==='up' ? 'Create my account' : reset ? 'Send reset link' : 'Save new password';
+  q('auth-pass').setAttribute('autocomplete', mode==='in' ? 'current-password' : 'new-password');
+  q('auth-forgot').style.display = mode==='in' ? '' : 'none';
+  q('auth-back').style.display = reset ? '' : 'none';
+  const msg = q('auth-msg'); msg.textContent=''; msg.className='msg';
 }
 function openAuth(mode){
   setAuthMode(mode || 'in');
   document.getElementById('auth-modal').classList.add('open');
-  setTimeout(()=> document.getElementById('auth-email').focus(), 50);
+  setTimeout(()=> document.getElementById(mode === 'newpass' ? 'auth-pass' : 'auth-email').focus(), 50);
 }
 function closeAuth(){ document.getElementById('auth-modal').classList.remove('open'); }
 async function doSignOut(){
@@ -670,8 +690,86 @@ async function doSignOut(){
   if(viewReview.style.display !== 'none') renderReview();
   if(viewClass.style.display !== 'none') renderClass();
 }
+let recoverySess = null;
+async function submitReset(){
+  const email = document.getElementById('auth-email').value.trim();
+  const msg = document.getElementById('auth-msg');
+  const btn = document.getElementById('auth-go');
+  msg.className = 'msg';
+  if(!/^\S+@\S+\.\S+$/.test(email)){ msg.textContent = 'Please enter a valid email address.'; return; }
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Please wait…';
+  try{
+    await authCall('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/'), {email});
+    msg.className = 'msg ok';
+    msg.textContent = 'If that email has an account, a reset link is on its way. Please check your inbox and your spam folder.';
+  }catch(e){
+    msg.textContent = e.friendly ? e.message : 'Something went wrong. Please try again.';
+  }
+  btn.textContent = label; btn.disabled = false;
+}
+async function submitNewPass(){
+  const pass = document.getElementById('auth-pass').value;
+  const pass2 = document.getElementById('auth-pass2').value;
+  const msg = document.getElementById('auth-msg');
+  const btn = document.getElementById('auth-go');
+  msg.className = 'msg';
+  if(!recoverySess){ msg.textContent = 'This reset link is no longer valid. Please request a new one.'; return; }
+  if(pass.length < 8){ msg.textContent = 'Please use a password with at least 8 characters.'; return; }
+  if(pass !== pass2){ msg.textContent = 'The two passwords do not match.'; return; }
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Please wait…';
+  try{
+    let res;
+    try{
+      res = await fetch(SB_URL + '/auth/v1/user', {method:'PUT',
+        headers:{'apikey':SB_KEY,'Authorization':'Bearer ' + recoverySess.access_token,'Content-Type':'application/json'},
+        body: JSON.stringify({password: pass})});
+    }catch(e){ const err = new Error('Could not reach the server. Please check your internet connection.'); err.friendly = true; throw err; }
+    const body = await res.json().catch(()=>({}));
+    if(!res.ok){
+      const err = new Error((res.status === 401 || res.status === 403) ? 'This reset link has expired. Please request a new one.' : friendlyAuthError(res.status, body));
+      err.friendly = true; throw err;
+    }
+    const now = Math.floor(Date.now()/1000);
+    writeAuth({access_token: recoverySess.access_token, refresh_token: recoverySess.refresh_token,
+      expires_at: now + (recoverySess.expires_in || 3600), email: body.email || '', id: body.id || ''});
+    recoverySess = null;
+    await syncLocalToAccount();
+    await syncItemsToAccount();
+    reviewCache = null; placementCache = undefined;
+    updateReviewBadge(); renderLevelBanner(); renderAccount();
+    document.getElementById('auth-pass').value = ''; document.getElementById('auth-pass2').value = '';
+    msg.className = 'msg ok'; msg.textContent = 'Your password has been changed and you are signed in.';
+    setTimeout(closeAuth, 1600);
+    if(viewLog.style.display !== 'none') renderLog();
+    if(viewReview.style.display !== 'none') renderReview();
+    if(viewClass.style.display !== 'none') renderClass();
+  }catch(e){
+    msg.textContent = e.friendly ? e.message : 'Something went wrong. Please try again.';
+  }
+  btn.textContent = label; btn.disabled = false;
+}
+function handleRecoveryLink(){
+  const h = location.hash || '';
+  if(h.length < 2) return;
+  const p = new URLSearchParams(h.slice(1));
+  const clean = ()=>{ try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){} };
+  if(p.get('error') || p.get('error_code')){
+    clean();
+    openAuth('reset');
+    const m = document.getElementById('auth-msg');
+    m.textContent = 'That reset link has expired or was already used. Please request a new one.';
+    return;
+  }
+  if(p.get('type') === 'recovery' && p.get('access_token')){
+    recoverySess = {access_token: p.get('access_token'), refresh_token: p.get('refresh_token') || '', expires_in: parseInt(p.get('expires_in') || '3600', 10)};
+    clean();
+    openAuth('newpass');
+  }
+}
 async function submitAuth(ev){
   ev.preventDefault();
+  if(authMode === 'reset') return submitReset();
+  if(authMode === 'newpass') return submitNewPass();
   const email = document.getElementById('auth-email').value.trim();
   const pass = document.getElementById('auth-pass').value;
   const msg = document.getElementById('auth-msg');
@@ -712,6 +810,8 @@ async function submitAuth(ev){
 document.getElementById('auth-form').addEventListener('submit', submitAuth);
 document.getElementById('mt-in').addEventListener('click', ()=> setAuthMode('in'));
 document.getElementById('mt-up').addEventListener('click', ()=> setAuthMode('up'));
+document.getElementById('auth-forgot').addEventListener('click', ()=>{ setAuthMode('reset'); setTimeout(()=> document.getElementById('auth-email').focus(), 30); });
+document.getElementById('auth-back').addEventListener('click', ()=> setAuthMode('in'));
 document.getElementById('auth-close').addEventListener('click', closeAuth);
 document.getElementById('auth-modal').addEventListener('click', (e)=>{ if(e.target.id === 'auth-modal') closeAuth(); });
 document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeAuth(); });
@@ -1658,6 +1758,7 @@ async function finishTest(){
 
 // ---------- init ----------
 renderAccount();
+handleRecoveryLink();
 // ---------- classes, teacher progress, certificates ----------
 const classBody = document.getElementById('class-body');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
