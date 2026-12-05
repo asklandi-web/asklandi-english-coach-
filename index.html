@@ -1871,9 +1871,9 @@ async function renderClass(){
   const mineHtml = mine.length ? `<div class="cl-list" style="margin-top:14px"><div class="d" style="margin-bottom:4px">Classes you have joined</div>
       ${mine.map(c => {
         const st = finalStatus(finals, c.class_id);
-        const need = finalNeeded(FINAL_EXAM.length);
+        const need = finalNeeded(EXAM_SIZE);
         let line = '', btn = '';
-        if(st.state === 'none'){ line = 'Final exam: not taken yet (' + need + ' of ' + FINAL_EXAM.length + ' to pass)'; btn = 'Take final exam'; }
+        if(st.state === 'none'){ line = 'Final exam: not taken yet (' + need + ' of ' + EXAM_SIZE + ' to pass)'; btn = 'Take final exam'; }
         else if(st.state === 'retry'){ line = 'Final exam: last attempt ' + st.score + '/' + st.total + '. You can try again now.'; btn = 'Retake final exam'; }
         else if(st.state === 'wait'){ line = 'Final exam: last attempt ' + st.score + '/' + st.total + '. You can try again in about ' + st.mins + ' min.'; }
         else if(st.state === 'passed'){ line = 'Final exam passed: ' + st.score + '/' + st.total + '. Your teacher can issue your certificate.'; }
@@ -1997,27 +1997,69 @@ async function toggleProgress(id, teaching){
 
 // ---------- final exam (marked on the server) ----------
 const FINAL_PASS = 70;
+const EXAM_SIZE = 20; // each attempt draws 7 foundation + 7 intermediate + 6 advanced questions from the bank
+const EXAM_MIX = {1:7, 2:7, 3:6};
 const FINAL_EXAM = [
-  {id:1, skill:'Present simple', stem:'My brother ___ in a bank.', opts:['work','works','working','is work'], why:'With he / she / it in the present simple, the verb takes -s: works.'},
-  {id:2, skill:'Articles', stem:'I saw ___ elephant at the zoo.', opts:['a','some','an','two'], why:'Use "an" before a vowel sound: an elephant.'},
-  {id:3, skill:'Past simple', stem:'We ___ the report last Friday.', opts:['have sent','send','sending','sent'], why:'"Last Friday" is a finished time in the past, so use the past simple: sent.'},
-  {id:4, skill:'Prepositions of time', stem:'The meeting is ___ Tuesday.', opts:['on','at','in','by'], why:'Use "on" with days of the week.'},
-  {id:5, skill:'Comparatives', stem:'This route is ___ than the old one.', opts:['most quick','quickest','quicker','more quick'], why:'Short adjectives add -er in the comparative: quicker than.'},
-  {id:6, skill:'Modal verbs', stem:'You ___ wear a seatbelt; it is the law.', opts:['can','must','might','would'], why:'"Must" expresses a strong obligation or rule.'},
-  {id:7, skill:'Present perfect', stem:'They ___ each other since university.', opts:['know','knew','are knowing','have known'], why:'"Since" with a state that continues to now needs the present perfect: have known.'},
-  {id:8, skill:'Passive voice', stem:'The invoices ___ by the finance team yesterday.', opts:['were processed','processed','are processing','have process'], why:'The invoices receive the action, so use the passive: were processed.'},
-  {id:9, skill:'Reported speech', stem:'He told me that he ___ the project the following week.', opts:['will finish','finishes','would finish','is finishing'], why:'In reported speech after a past verb, "will" changes to "would".'},
-  {id:10, skill:'Second conditional', stem:'If I had more time, I ___ a language course.', opts:['will take','would take','took','would took'], why:'Unreal present situation: If + past simple, would + base verb.'},
-  {id:11, skill:'Word forms', type:'vocabulary', stem:'The speaker gave a very ___ presentation, and everyone was impressed.', opts:['impress','impressed','impressing','impressive'], why:'Before a noun we need an adjective: impressive.'},
-  {id:12, skill:'Verb patterns', stem:'She suggested ___ the meeting to Thursday.', opts:['moving','to move','move','moved'], why:'After "suggest", use the -ing form: suggested moving.'},
-  {id:13, skill:'Quantifiers', stem:'There isn’t ___ time left to finish.', opts:['many','a few','much','few'], why:'"Time" is uncountable, so use "much" in a negative sentence.'},
-  {id:14, skill:'Mixed conditionals', stem:'If she had accepted the offer, she ___ in Singapore now.', opts:['will be living','would be living','would have lived','had lived'], why:'Past condition with a present result: If + past perfect, would + base verb.'},
-  {id:15, skill:'Wishes and regrets', stem:'I wish I ___ more time to prepare for yesterday’s exam.', opts:['have','would have','having had','had had'], why:'To regret the past, use wish + past perfect: had had.'},
-  {id:16, skill:'Relative clauses', stem:'The report, ___ findings surprised everyone, was published online.', opts:['whose','who','which its','that'], why:'"Whose" shows possession: the report’s findings.'},
-  {id:17, skill:'Linking words', stem:'___ the heavy rain, the event went ahead as planned.', opts:['Although','Despite of','Despite','However'], why:'"Despite" is followed directly by a noun phrase. "Although" needs a full clause.'},
-  {id:18, skill:'Inversion', stem:'Rarely ___ such a well-organised event.', opts:['I have seen','have I seen','I saw','seen I have'], why:'After a negative adverb like "rarely" at the start, the helping verb comes first: have I seen.'},
-  {id:19, skill:'Dependent prepositions', stem:'She is responsible ___ managing the budget.', opts:['of','to','at','for'], why:'The correct phrase is "responsible for".'},
-  {id:20, skill:'Reporting structures', stem:'The company is said ___ its profits last year.', opts:['to have doubled','doubling','that doubled','to double'], why:'For a past action, use "is said to have + past participle".'}
+  {id:1, lvl:1, skill:'Present simple', stem:'My brother ___ in a bank.', opts:['work','works','working','is work'], why:'With he / she / it in the present simple, the verb takes -s: works.'},
+  {id:2, lvl:1, skill:'Articles', stem:'I saw ___ elephant at the zoo.', opts:['a','some','an','two'], why:'Use "an" before a vowel sound: an elephant.'},
+  {id:3, lvl:1, skill:'Past simple', stem:'We ___ the report last Friday.', opts:['have sent','send','sending','sent'], why:'"Last Friday" is a finished time in the past, so use the past simple: sent.'},
+  {id:4, lvl:1, skill:'Prepositions of time', stem:'The meeting is ___ Tuesday.', opts:['on','at','in','by'], why:'Use "on" with days of the week.'},
+  {id:5, lvl:1, skill:'Comparatives', stem:'This route is ___ than the old one.', opts:['most quick','quickest','quicker','more quick'], why:'Short adjectives add -er in the comparative: quicker than.'},
+  {id:6, lvl:1, skill:'Modal verbs', stem:'You ___ wear a seatbelt; it is the law.', opts:['can','must','might','would'], why:'"Must" expresses a strong obligation or rule.'},
+  {id:7, lvl:1, skill:'Present perfect', stem:'They ___ each other since university.', opts:['know','knew','are knowing','have known'], why:'"Since" with a state that continues to now needs the present perfect: have known.'},
+  {id:8, lvl:2, skill:'Passive voice', stem:'The invoices ___ by the finance team yesterday.', opts:['were processed','processed','are processing','have process'], why:'The invoices receive the action, so use the passive: were processed.'},
+  {id:9, lvl:2, skill:'Reported speech', stem:'He told me that he ___ the project the following week.', opts:['will finish','finishes','would finish','is finishing'], why:'In reported speech after a past verb, "will" changes to "would".'},
+  {id:10, lvl:2, skill:'Second conditional', stem:'If I had more time, I ___ a language course.', opts:['will take','would take','took','would took'], why:'Unreal present situation: If + past simple, would + base verb.'},
+  {id:11, lvl:2, skill:'Word forms', type:'vocabulary', stem:'The speaker gave a very ___ presentation, and everyone was impressed.', opts:['impress','impressed','impressing','impressive'], why:'Before a noun we need an adjective: impressive.'},
+  {id:12, lvl:2, skill:'Verb patterns', stem:'She suggested ___ the meeting to Thursday.', opts:['moving','to move','move','moved'], why:'After "suggest", use the -ing form: suggested moving.'},
+  {id:13, lvl:2, skill:'Quantifiers', stem:'There isn’t ___ time left to finish.', opts:['many','a few','much','few'], why:'"Time" is uncountable, so use "much" in a negative sentence.'},
+  {id:14, lvl:2, skill:'Mixed conditionals', stem:'If she had accepted the offer, she ___ in Singapore now.', opts:['will be living','would be living','would have lived','had lived'], why:'Past condition with a present result: If + past perfect, would + base verb.'},
+  {id:15, lvl:3, skill:'Wishes and regrets', stem:'I wish I ___ more time to prepare for yesterday’s exam.', opts:['have','would have','having had','had had'], why:'To regret the past, use wish + past perfect: had had.'},
+  {id:16, lvl:3, skill:'Relative clauses', stem:'The report, ___ findings surprised everyone, was published online.', opts:['whose','who','which its','that'], why:'"Whose" shows possession: the report’s findings.'},
+  {id:17, lvl:3, skill:'Linking words', stem:'___ the heavy rain, the event went ahead as planned.', opts:['Although','Despite of','Despite','However'], why:'"Despite" is followed directly by a noun phrase. "Although" needs a full clause.'},
+  {id:18, lvl:3, skill:'Inversion', stem:'Rarely ___ such a well-organised event.', opts:['I have seen','have I seen','I saw','seen I have'], why:'After a negative adverb like "rarely" at the start, the helping verb comes first: have I seen.'},
+  {id:19, lvl:3, skill:'Dependent prepositions', stem:'She is responsible ___ managing the budget.', opts:['of','to','at','for'], why:'The correct phrase is "responsible for".'},
+  {id:20, lvl:3, skill:'Reporting structures', stem:'The company is said ___ its profits last year.', opts:['to have doubled','doubling','that doubled','to double'], why:'For a past action, use "is said to have + past participle".'},
+  {id:21, lvl:1, skill:"Present continuous", stem:"Please be quiet. The baby ___ now.", opts:["is sleeping", "sleeps", "sleep", "has slept"], why:"\"Now\" shows the action is in progress, so use the present continuous: is sleeping."},
+  {id:22, lvl:1, skill:"There is / there are", stem:"There ___ three chairs in the office.", opts:["is", "has", "are", "have"], why:"\"Three chairs\" is plural, so use \"there are\"."},
+  {id:23, lvl:1, skill:"Prepositions of place", stem:"The picture is ___ the wall.", opts:["in", "at", "on", "to"], why:"Use \"on\" for something attached to a surface."},
+  {id:24, lvl:1, skill:"Possessive adjectives", stem:"This is Maria. ___ office is on the second floor.", opts:["Her", "She", "Hers", "She’s"], why:"Before a noun we use a possessive adjective: her office."},
+  {id:25, lvl:1, skill:"Quantifiers", stem:"Could I have ___ water, please?", opts:["a", "an", "many", "some"], why:"Water is uncountable, so use \"some\" in a polite request."},
+  {id:26, lvl:1, skill:"Question forms", stem:"___ do you usually have lunch?", opts:["What", "When time", "What time", "How time"], why:"To ask about the time on the clock, say \"What time\"."},
+  {id:27, lvl:1, skill:"Past simple negative", stem:"She ___ the email yesterday.", opts:["didn’t send", "didn’t sent", "not sent", "don’t send"], why:"After \"didn’t\", use the base verb: didn’t send."},
+  {id:28, lvl:1, skill:"Adverbs of frequency", stem:"I ___ drink coffee in the evening; it keeps me awake.", opts:["ever", "never", "already", "yet"], why:"\"Never\" fits the meaning: coffee keeps me awake, so I do not drink it."},
+  {id:29, lvl:1, skill:"Can for ability", stem:"He ___ speak three languages.", opts:["cans", "can", "is can", "does can"], why:"Modal verbs do not take -s or \"do\". Use can + base verb."},
+  {id:30, lvl:1, skill:"Going to", stem:"Look at those clouds. It ___ rain.", opts:["will to", "is going to", "goes to", "is going"], why:"Use \"be going to\" for a prediction based on what we can see now."},
+  {id:31, lvl:1, skill:"Some and any", stem:"We don’t have ___ milk left.", opts:["any", "some", "a", "an"], why:"Use \"any\" in negative sentences."},
+  {id:32, lvl:1, skill:"Superlatives", stem:"This is the ___ hotel in the city.", opts:["better", "most good", "best", "goodest"], why:"\"The\" + superlative: the best."},
+  {id:33, lvl:1, skill:"Verb patterns", stem:"I enjoy ___ to music while I work.", opts:["listen", "listening", "to listen", "listened"], why:"After \"enjoy\", use the -ing form: listening."},
+  {id:34, lvl:2, skill:"Present perfect", stem:"I ___ never been to Bali.", opts:["did", "have", "was", "am"], why:"\"Never ... been\" about life experience uses the present perfect: have never been."},
+  {id:35, lvl:2, skill:"Past continuous", stem:"I ___ TV when the power went out.", opts:["am watching", "have watched", "watch", "was watching"], why:"A longer past action interrupted by a shorter one: was watching."},
+  {id:36, lvl:2, skill:"First conditional", stem:"If it rains tomorrow, we ___ the event indoors.", opts:["would hold", "held", "had held", "will hold"], why:"Real future possibility: If + present simple, will + base verb."},
+  {id:37, lvl:2, skill:"Used to", stem:"When I was a child, I ___ in a small village.", opts:["used to live", "use to live", "am used to live", "used to living"], why:"For a past habit or state that is no longer true, use \"used to\" + base verb."},
+  {id:38, lvl:2, skill:"Verb patterns", stem:"I forgot ___ the door, so the office was open all night.", opts:["to lock", "locking", "lock", "locked"], why:"\"Forget to do\" means you did not remember to do it."},
+  {id:39, lvl:2, skill:"Passive voice", stem:"English ___ in many countries around the world.", opts:["speaks", "is speaking", "has speak", "is spoken"], why:"English receives the action, so use the present passive: is spoken."},
+  {id:40, lvl:2, skill:"Prepositions of time", stem:"The course starts ___ 9 October.", opts:["in", "at", "on", "by"], why:"Use \"on\" with dates and days."},
+  {id:41, lvl:2, skill:"Relative clauses", stem:"The woman ___ called yesterday is our new client.", opts:["which", "whose", "whom", "who"], why:"Use \"who\" for a person who is the subject of the clause."},
+  {id:42, lvl:2, skill:"Modals of deduction", stem:"She has been working for ten hours. She ___ be tired.", opts:["can’t", "must", "mustn’t", "shouldn’t"], why:"\"Must\" shows a strong logical conclusion."},
+  {id:43, lvl:2, skill:"Reported questions", stem:"She asked me where I ___.", opts:["do I live", "lived", "did I live", "am I living"], why:"A reported question uses statement word order and moves back one tense: lived."},
+  {id:44, lvl:2, skill:"Enough", stem:"The room isn’t big ___ for fifty people.", opts:["too", "very", "enough", "much"], why:"\"Enough\" comes after the adjective: big enough."},
+  {id:45, lvl:2, skill:"Phrasal verbs", type:'vocabulary', stem:"The meeting was ___ because the manager was ill.", opts:["called up", "called off", "called in", "called on"], why:"\"Called off\" means cancelled."},
+  {id:46, lvl:2, skill:"Few and little", stem:"We have very ___ time before the deadline.", opts:["few", "little", "many", "a few"], why:"\"Time\" is uncountable, so use \"little\", not \"few\"."},
+  {id:47, lvl:3, skill:"Third conditional", stem:"If they had left earlier, they ___ the train.", opts:["would catch", "will have caught", "had caught", "would have caught"], why:"Unreal past: If + past perfect, would have + past participle."},
+  {id:48, lvl:3, skill:"Future perfect", stem:"By the end of next year, I ___ my degree.", opts:["have finish", "finished", "will have finished", "had finished"], why:"An action completed before a future time: will have + past participle."},
+  {id:49, lvl:3, skill:"Modal passive", stem:"The report ___ by Friday.", opts:["must submit", "must be submit", "must submitting", "must be submitted"], why:"The report receives the action, so use a modal passive: must be submitted."},
+  {id:50, lvl:3, skill:"Inversion", stem:"Hardly ___ the meeting started when the power went off.", opts:["had", "has", "did", "was"], why:"After \"hardly\" at the start, use the past perfect with inversion: Hardly had ... started."},
+  {id:51, lvl:3, skill:"Wishes", stem:"I wish I ___ more confident when I speak in public.", opts:["am", "will be", "would be", "were"], why:"For an unreal present situation, use wish + past: I wish I were."},
+  {id:52, lvl:3, skill:"Past perfect", stem:"By the time we arrived, the film ___.", opts:["had already started", "has already started", "is already starting", "will already start"], why:"The film started before we arrived, so use the past perfect."},
+  {id:53, lvl:3, skill:"Collocations", type:'vocabulary', stem:"We need to ___ a plan before we start the project.", opts:["do", "take", "get", "make"], why:"The natural collocation is \"make a plan\"."},
+  {id:54, lvl:3, skill:"Participle clauses", stem:"___ the report, she went home.", opts:["Finish", "To finishing", "Having finished", "Finishes"], why:"An earlier action in a participle clause: Having finished."},
+  {id:55, lvl:3, skill:"Cleft sentences", stem:"___ I need is a quiet place to work.", opts:["That", "Which", "What", "Who"], why:"\"What I need is ...\" puts emphasis on the thing needed."},
+  {id:56, lvl:3, skill:"Articles", stem:"I have ___ hour before my next class.", opts:["a", "some", "an", "many"], why:"\"Hour\" starts with a vowel sound (the h is silent), so use \"an\": an hour."},
+  {id:57, lvl:3, skill:"Dependent prepositions", stem:"She was accused ___ stealing the money.", opts:["for", "of", "with", "about"], why:"The correct phrase is \"accused of\"."},
+  {id:58, lvl:3, skill:"Linking words", stem:"He worked hard; ___, he failed the exam.", opts:["nevertheless", "therefore", "moreover", "because"], why:"\"Nevertheless\" shows a surprising contrast."},
+  {id:59, lvl:3, skill:"Modals of past deduction", stem:"I didn’t hear the alarm. I ___ asleep.", opts:["must have been", "must be", "should been", "may be"], why:"A logical conclusion about the past: must have + past participle."},
+  {id:60, lvl:3, skill:"Be used to", stem:"I’m not used to ___ up so early.", opts:["get", "got", "to get", "getting"], why:"\"Be used to\" is followed by the -ing form: getting up."},
 ];
 let fe = null;
 function finalStatus(rows, classId){
@@ -2032,12 +2074,17 @@ function finalStatus(rows, classId){
 }
 function finalNeeded(total){ return Math.ceil(total * FINAL_PASS / 100); }
 function startFinal(classId, className){
-  const order = FINAL_EXAM.map((q, i) => i);
-  for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+  const shuffle = a => { for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  let order = [];
+  [1, 2, 3].forEach(l => {
+    const pool = shuffle(FINAL_EXAM.map((q, i) => i).filter(i => FINAL_EXAM[i].lvl === l));
+    order = order.concat(pool.slice(0, EXAM_MIX[l]));
+  });
+  order = shuffle(order);
   fe = {classId, className, order, i:0, picks:{}};
-  const need = finalNeeded(FINAL_EXAM.length);
+  const need = finalNeeded(EXAM_SIZE);
   classBody.innerHTML = `<div class="panel-card"><h3>Final exam</h3>
-    <p class="sub">${escapeHtml(className)}. There are ${FINAL_EXAM.length} questions. Choose the best word or phrase for each sentence. You need ${need} correct (${FINAL_PASS}%) to pass. There is no time limit. If you do not pass, you can try again after one hour. Your teacher can see your result, and can issue your certificate once you have passed.</p>
+    <p class="sub">${escapeHtml(className)}. There are ${EXAM_SIZE} questions, chosen from a bigger bank, so each attempt is a little different. Choose the best word or phrase for each sentence. You need ${need} correct (${FINAL_PASS}%) to pass. There is no time limit. If you do not pass, you can try again after one hour. Your teacher can see your result, and can issue your certificate once you have passed.</p>
     <div class="rv-row" style="margin-top:0"><button class="btn solid" id="fe-start">Start the exam</button><button class="btn" id="fe-back">Back to My Class</button></div></div>`;
   document.getElementById('fe-start').addEventListener('click', renderFinalQuestion);
   document.getElementById('fe-back').addEventListener('click', renderClass);
