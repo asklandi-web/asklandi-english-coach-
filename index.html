@@ -212,6 +212,14 @@
   .btn{padding:9px 16px;border-radius:999px;font-size:0.85rem;border:1px solid var(--teal-deep);background:none;color:var(--teal-deep);}
   .btn.solid{background:var(--teal-deep);color:#fff;}
   .btn:disabled{opacity:.5;cursor:default;}
+  .verify-foot{max-width:1100px;margin:36px auto 28px;padding:0 20px;text-align:center;font-size:0.85rem;color:var(--muted);}
+  .verify-foot button{background:none;border:none;color:var(--teal-deep);text-decoration:underline;font:inherit;cursor:pointer;padding:2px 4px;}
+  .vc-ok{border-left:6px solid var(--teal);}
+  .vc-bad{border-left:6px solid var(--amber);}
+  .vc-flag{color:var(--teal-deep);font-weight:600;font-size:0.95rem;margin-bottom:6px;}
+  .vc-name{font-size:1.7rem;font-weight:500;margin:4px 0 2px;}
+  .vc-rows{margin-top:14px;display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:0.92rem;}
+  .vc-rows .k{color:var(--muted);}
   .panel-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;margin-top:20px;}
   .panel-card h3{margin:0 0 6px;font-size:1.25rem;font-weight:500;}
   .panel-card .sub{color:var(--muted);font-size:0.88rem;line-height:1.5;margin:0 0 16px;}
@@ -377,6 +385,20 @@
     <div class="log-list" id="log-list"></div>
     <div class="empty" id="log-empty" style="display:none;">No sessions yet — finish a practice session and it'll show up here.</div>
   </main>
+
+  <main id="view-verify" style="display:none;">
+    <section class="hero" style="padding-top:36px;">
+      <h1 style="font-size:1.8rem;">Check a certificate</h1>
+      <p>Type the certificate number printed at the bottom left of a Landi Institute certificate, or scan the QR code on it. You do not need an account.</p>
+    </section>
+    <div class="panel-card" style="margin-top:8px;">
+      <div class="cl-form"><input id="vf-code" placeholder="Certificate number, e.g. 3F9A2C1B" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40">
+        <button class="btn solid" id="vf-go">Check certificate</button></div>
+    </div>
+    <div id="vf-result"></div>
+  </main>
+
+  <div class="verify-foot">Holding a Landi Institute certificate? <button type="button" id="open-verify">Check that it is genuine</button></div>
 
 </div>
 
@@ -886,6 +908,7 @@ const viewLog = document.getElementById('view-log');
 const tabReview = document.getElementById('tab-review');
 const viewReview = document.getElementById('view-review');
 const viewTest = document.getElementById('view-test');
+const viewVerify = document.getElementById('view-verify');
 
 function showView(name){
   stopSpeaking();
@@ -896,6 +919,7 @@ function showView(name){
   viewReview.style.display = name==='review' ? '' : 'none';
   viewTest.style.display = name==='test' ? '' : 'none';
   viewClass.style.display = name==='class' ? '' : 'none';
+  viewVerify.style.display = name==='verify' ? '' : 'none';
   tabLauncher.classList.toggle('active', name==='launcher' || name==='session' || name==='test');
   tabLog.classList.toggle('active', name==='log');
   tabClass.classList.toggle('active', name==='class');
@@ -2314,7 +2338,19 @@ async function drawCertificate(cert){
 
   // footer text (left) and logo (bottom right)
   g.textAlign = 'left'; g.fillStyle = MUTED; g.font = '400 30px ' + SANS;
-  g.fillText('Certificate no. ' + String(cert.id || '').replace(/-/g, '').slice(0, 8).toUpperCase(), 190, H - 232);
+  g.fillText('Certificate no. ' + certNumber(cert) + (cert.id ? '  ·  Scan the QR code to check this certificate' : ''), 190, H - 232);
+  if(cert.id){
+    try{
+      const qm = qrMatrix(certVerifyUrl(cert)), n = qm.length, sc = 6, quiet = 3, box = (n + quiet * 2) * sc;
+      const qx = W - 190 - 330 - 70 - box, qy = H - 160 - box;
+      g.fillStyle = '#FFFFFF'; g.fillRect(qx, qy, box, box);
+      g.fillStyle = '#000000';
+      for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) if(qm[r][c]) g.fillRect(qx + (c + quiet) * sc, qy + (r + quiet) * sc, sc, sc);
+      g.fillStyle = MUTED; g.font = '400 28px ' + SANS; g.textAlign = 'center';
+      g.fillText('Scan to check', qx + box / 2, qy - 18);
+      g.textAlign = 'left'; g.font = '400 30px ' + SANS;
+    }catch(e){ console.error('qr failed', e); }
+  }
   g.fillText('www.institutelandi.com · CV. Landi Sukses Abadi · english.ask-landi.ai', 190, H - 180);
   const logo = document.querySelector('header.top img');
   if(logo){
@@ -2359,6 +2395,196 @@ async function downloadCertificate(cert){
   const safe = String(cert.learner_name || 'certificate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'certificate';
   saveBlob(pdf, 'landi-certificate-' + safe + '.pdf');
 }
+
+// ---------- public certificate check ----------
+// Minimal QR code encoder: byte mode, error-correction level M, versions 1-6.
+function qrMatrix(text){
+  const bytes = Array.from(new TextEncoder().encode(String(text)));
+  // [version, total codewords, ec codewords per block, number of blocks, data codewords per block]
+  const SPEC = [null,[1,26,10,1,16],[2,44,16,1,28],[3,70,26,1,44],[4,100,18,2,32],[5,134,24,2,43],[6,172,16,4,27]];
+  const ALIGN = [null,[],[6,18],[6,22],[6,26],[6,30],[6,34]];
+  let ver = 0;
+  for(let v = 1; v <= 6; v++){ if(bytes.length <= SPEC[v][3] * SPEC[v][4] - 2){ ver = v; break; } }
+  if(!ver) throw new Error('qr_too_long');
+  const [, total, ecLen, nBlocks, dataPer] = SPEC[ver];
+  const size = 17 + 4 * ver;
+
+  // data bits
+  const bits = [];
+  const put = (val, n) => { for(let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+  put(4, 4); put(bytes.length, 8); bytes.forEach(b => put(b, 8));
+  const cap = nBlocks * dataPer * 8;
+  for(let i = 0; i < 4 && bits.length < cap; i++) bits.push(0);
+  while(bits.length % 8) bits.push(0);
+  const data = [];
+  for(let i = 0; i < bits.length; i += 8){ let b = 0; for(let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; data.push(b); }
+  for(let p = 0; data.length < nBlocks * dataPer; p++) data.push(p % 2 ? 0x11 : 0xEC);
+
+  // Reed-Solomon over GF(256)
+  const EXP = new Array(512), LOG = new Array(256);
+  for(let i = 0, x = 1; i < 255; i++){ EXP[i] = x; LOG[x] = i; x <<= 1; if(x & 256) x ^= 0x11d; }
+  for(let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  const gmul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+  let gen = [1];
+  for(let i = 0; i < ecLen; i++){
+    const next = new Array(gen.length + 1).fill(0);
+    for(let j = 0; j < gen.length; j++){ next[j] ^= gen[j]; next[j + 1] ^= gmul(gen[j], EXP[i]); }
+    gen = next;
+  }
+  const blocks = [], ecs = [];
+  for(let b = 0; b < nBlocks; b++){
+    const d = data.slice(b * dataPer, (b + 1) * dataPer);
+    const r = d.concat(new Array(ecLen).fill(0));
+    for(let i = 0; i < d.length; i++){
+      const c = r[i];
+      if(c) for(let j = 0; j < gen.length; j++) r[i + j] ^= gmul(gen[j], c);
+    }
+    blocks.push(d); ecs.push(r.slice(d.length));
+  }
+  const out = [];
+  for(let i = 0; i < dataPer; i++) blocks.forEach(b => out.push(b[i]));
+  for(let i = 0; i < ecLen; i++) ecs.forEach(e => out.push(e[i]));
+  if(out.length !== total) throw new Error('qr_internal');
+  const stream = [];
+  out.forEach(b => { for(let i = 7; i >= 0; i--) stream.push((b >> i) & 1); });
+
+  // function patterns
+  const mod = Array.from({length: size}, () => new Array(size).fill(false));
+  const fn = Array.from({length: size}, () => new Array(size).fill(false));
+  const setF = (r, c, v) => { if(r >= 0 && r < size && c >= 0 && c < size){ mod[r][c] = v; fn[r][c] = true; } };
+  const finder = (r0, c0) => {
+    for(let r = -1; r <= 7; r++) for(let c = -1; c <= 7; c++){
+      const on = (r >= 0 && r <= 6 && (c === 0 || c === 6)) || (c >= 0 && c <= 6 && (r === 0 || r === 6)) || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
+      setF(r0 + r, c0 + c, on);
+    }
+  };
+  finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+  for(let i = 8; i < size - 8; i++){ setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+  const al = ALIGN[ver];
+  al.forEach(r => al.forEach(c => {
+    if(fn[r][c]) return;
+    for(let dr = -2; dr <= 2; dr++) for(let dc = -2; dc <= 2; dc++)
+      setF(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+  }));
+  for(let i = 0; i < 15; i++){            // reserve format area
+    if(i < 6) setF(i, 8, false); else if(i < 8) setF(i + 1, 8, false); else setF(size - 15 + i, 8, false);
+    if(i < 8) setF(8, size - i - 1, false); else if(i < 9) setF(8, 15 - i, false); else setF(8, 14 - i, false);
+  }
+  setF(size - 8, 8, true);
+
+  const MASKS = [
+    (r, c) => (r + c) % 2 === 0, (r, c) => r % 2 === 0, (r, c) => c % 3 === 0, (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0, (r, c) => (r * c) % 2 + (r * c) % 3 === 0,
+    (r, c) => ((r * c) % 2 + (r * c) % 3) % 2 === 0, (r, c) => ((r * c) % 3 + (r + c) % 2) % 2 === 0
+  ];
+  const build = (m) => {
+    const q = mod.map(row => row.slice());
+    let k = 0, up = true;
+    for(let col = size - 1; col > 0; col -= 2){
+      if(col === 6) col--;
+      for(let i = 0; i < size; i++){
+        const r = up ? size - 1 - i : i;
+        for(let c = col; c >= col - 1; c--){
+          if(fn[r][c]) continue;
+          let bit = k < stream.length ? stream[k] === 1 : false; k++;
+          if(MASKS[m](r, c)) bit = !bit;
+          q[r][c] = bit;
+        }
+      }
+      up = !up;
+    }
+    // format information (level M = 00)
+    const d = m; let v = d << 10, t = v;
+    const blen = x => 32 - Math.clz32(x);
+    while(blen(t) >= 11) t ^= 0x537 << (blen(t) - 11);
+    const fmt = ((d << 10) | t) ^ 0x5412;
+    for(let i = 0; i < 15; i++){
+      const on = ((fmt >> i) & 1) === 1;
+      if(i < 6) q[i][8] = on; else if(i < 8) q[i + 1][8] = on; else q[size - 15 + i][8] = on;
+      if(i < 8) q[8][size - i - 1] = on; else if(i < 9) q[8][15 - i] = on; else q[8][14 - i] = on;
+    }
+    q[size - 8][8] = true;
+    return q;
+  };
+  const penalty = (q) => {
+    let p = 0;
+    for(let pass = 0; pass < 2; pass++){
+      for(let a = 0; a < size; a++){
+        let run = 1;
+        for(let b = 1; b < size; b++){
+          const cur = pass ? q[b][a] : q[a][b], prev = pass ? q[b - 1][a] : q[a][b - 1];
+          if(cur === prev){ run++; if(run === 5) p += 3; else if(run > 5) p++; } else run = 1;
+        }
+      }
+    }
+    for(let r = 0; r < size - 1; r++) for(let c = 0; c < size - 1; c++)
+      if(q[r][c] === q[r][c + 1] && q[r][c] === q[r + 1][c] && q[r][c] === q[r + 1][c + 1]) p += 3;
+    const pat = [true, false, true, true, true, false, true, false, false, false, false];
+    const rev = pat.slice().reverse();
+    const hit = (get) => { for(let i = 0; i + 11 <= size; i++){ let a = true, b = true; for(let j = 0; j < 11; j++){ const x = get(i + j); if(x !== pat[j]) a = false; if(x !== rev[j]) b = false; } if(a || b) return 1; } return 0; };
+    for(let a = 0; a < size; a++){ p += 40 * hit(i => q[a][i]); p += 40 * hit(i => q[i][a]); }
+    let dark = 0; q.forEach(row => row.forEach(x => { if(x) dark++; }));
+    p += Math.floor(Math.abs(dark * 100 / (size * size) - 50) / 5) * 10;
+    return p;
+  };
+  let best = null, bestP = Infinity;
+  for(let m = 0; m < 8; m++){ const q = build(m); const p = penalty(q); if(p < bestP){ bestP = p; best = q; } }
+  return best;
+}
+
+async function rpcPublic(name, body){
+  const res = await fetch(SB_URL + '/rest/v1/rpc/' + name, {
+    method:'POST',
+    headers:{'apikey':SB_KEY,'Authorization':'Bearer ' + SB_KEY,'Content-Type':'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(()=>null);
+  if(!res.ok) throw new Error('rpc_' + res.status);
+  return data;
+}
+function certNumber(cert){ return String(cert && cert.id || '').replace(/-/g, '').slice(0, 8).toUpperCase(); }
+function certVerifyUrl(cert){ return 'https://english.ask-landi.ai/?verify=' + certNumber(cert); }
+async function runVerify(){
+  const input = document.getElementById('vf-code');
+  const out = document.getElementById('vf-result');
+  const code = input.value.replace(/[^0-9A-Fa-f]/g, '');
+  if(code.length !== 8 && code.length !== 32){
+    out.innerHTML = '<div class="panel-card vc-bad"><h3>Please check the number</h3><p class="sub" style="margin:0">A certificate number has 8 letters and digits (0-9 and A-F), for example 3F9A2C1B.</p></div>';
+    return;
+  }
+  const btn = document.getElementById('vf-go');
+  btn.disabled = true; btn.textContent = 'Checking…';
+  out.innerHTML = '';
+  try{
+    const r = await rpcPublic('verify_certificate', {p_code: code});
+    if(r && r.found){
+      const rows = [['Certificate', r.title], ['Issued on', fmtDateLong(r.issued_at)]];
+      if(r.detail) rows.push(['Details', r.detail]);
+      if(r.signatory_name) rows.push(['Signed by', r.signatory_name + (r.signatory_title ? ', ' + r.signatory_title : '')]);
+      rows.push(['Certificate no.', r.number]);
+      out.innerHTML = '<div class="panel-card vc-ok"><div class="vc-flag">Genuine certificate issued through ASKLANDI</div>' +
+        '<div class="sub" style="margin:0">Awarded to</div><div class="vc-name">' + escapeHtml(r.learner_name) + '</div>' +
+        '<div class="vc-rows">' + rows.map(x => '<div class="k">' + escapeHtml(x[0]) + '</div><div>' + escapeHtml(x[1]) + '</div>').join('') + '</div></div>';
+    }else{
+      out.innerHTML = '<div class="panel-card vc-bad"><h3>No certificate found</h3><p class="sub" style="margin:0">We could not find a certificate with that number. Please check each character and try again. If you are sure the number is right, contact Landi Institute.</p></div>';
+    }
+  }catch(e){
+    console.error(e);
+    out.innerHTML = '<div class="panel-card vc-bad"><h3>Sorry, we could not check right now</h3><p class="sub" style="margin:0">Please check your internet connection and try again.</p></div>';
+  }
+  btn.disabled = false; btn.textContent = 'Check certificate';
+}
+document.getElementById('vf-go').addEventListener('click', runVerify);
+document.getElementById('vf-code').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); runVerify(); } });
+document.getElementById('open-verify').addEventListener('click', ()=>{ showView('verify'); document.getElementById('vf-code').focus(); });
+(function openVerifyFromLink(){
+  let v = '';
+  try{ v = new URLSearchParams(location.search).get('verify') || ''; }catch(e){}
+  if(!v) return;
+  showView('verify');
+  document.getElementById('vf-code').value = v.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+  runVerify();
+})();
 
 
 renderChips();
