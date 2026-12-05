@@ -748,6 +748,34 @@ async function submitNewPass(){
   }
   btn.textContent = label; btn.disabled = false;
 }
+async function finishConfirm(t){
+  openAuth('in');
+  const msg = document.getElementById('auth-msg');
+  msg.className = 'msg ok';
+  msg.textContent = 'Confirming your email…';
+  let email = '', id = '';
+  try{
+    const res = await fetch(SB_URL + '/auth/v1/user', {headers:{'apikey':SB_KEY,'Authorization':'Bearer '+t.access_token}});
+    const body = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error('bad token');
+    email = body.email || ''; id = body.id || '';
+  }catch(e){
+    msg.className = 'msg ok';
+    msg.textContent = 'Your email is confirmed. Please sign in with your email and password.';
+    return;
+  }
+  const now = Math.floor(Date.now()/1000);
+  writeAuth({access_token: t.access_token, refresh_token: t.refresh_token, expires_at: now + (t.expires_in || 3600), email, id});
+  try{ await syncLocalToAccount(); await syncItemsToAccount(); }catch(e){}
+  reviewCache = null; placementCache = undefined;
+  updateReviewBadge(); renderLevelBanner(); renderAccount();
+  msg.className = 'msg ok';
+  msg.textContent = 'Email confirmed. Welcome to ASKLANDI — you are signed in.';
+  setTimeout(closeAuth, 2400);
+  if(viewLog.style.display !== 'none') renderLog();
+  if(viewReview.style.display !== 'none') renderReview();
+  if(viewClass.style.display !== 'none') renderClass();
+}
 function handleRecoveryLink(){
   const h = location.hash || '';
   if(h.length < 2) return;
@@ -757,7 +785,12 @@ function handleRecoveryLink(){
     clean();
     openAuth('reset');
     const m = document.getElementById('auth-msg');
-    m.textContent = 'That reset link has expired or was already used. Please request a new one.';
+    m.textContent = 'That link has expired or was already used. To reset a password, request a new link here. If you were confirming a new account, just sign in.';
+    return;
+  }
+  if((p.get('type') === 'signup' || p.get('type') === 'magiclink') && p.get('access_token')){
+    clean();
+    finishConfirm({access_token: p.get('access_token'), refresh_token: p.get('refresh_token') || '', expires_in: parseInt(p.get('expires_in') || '3600', 10)});
     return;
   }
   if(p.get('type') === 'recovery' && p.get('access_token')){
